@@ -1,0 +1,1115 @@
+<!doctype html>
+
+<html lang="en">
+
+<head>
+
+    <meta charset="utf-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1"
+    >
+
+    <title>
+        Industry 4.0 / 5.0 Predictive Maintenance
+    </title>
+
+    <link
+        rel="stylesheet"
+        href="/static/styles.css?v=6.2.0"
+    >
+
+</head>
+
+
+<body>
+
+
+<header class="topbar">
+
+    <div>
+
+        <div class="eyebrow">
+            INDUSTRY 4.0 / INDUSTRY 5.0 ·
+            LIVE CPS DEMONSTRATOR
+        </div>
+
+        <h1>
+            Intelligent Cyber-Physical Systems (CPS) and Explainable Predictive Maintenance for Industry 4.0 and 5.0!
+        </h1>
+
+        <p>
+            Real-time telemetry · Component Digital Twin ·
+            Sensor connectivity · Autoencoder monitoring ·
+            Online learning · Transfer learning · Human ↔ Machine
+        </p>
+
+    </div>
+
+
+    <div class="top-actions">
+
+        <span
+            id="machineTimestamp"
+            class="machine-time"
+        >
+            —
+        </span>
+
+        <button
+            id="soundButton"
+            class="control-button"
+        >
+            🔇 Enable alerts
+        </button>
+
+        <span class="live-indicator">
+            <i></i>
+            LIVE
+        </span>
+
+    </div>
+
+</header>
+
+
+<main class="app-shell">
+
+
+<section class="card selector-card">
+
+    <div class="section-title">
+        INDUSTRIAL ASSETS
+    </div>
+
+    <div
+        id="machineButtons"
+        class="machine-buttons"
+    >
+    </div>
+
+
+    <div class="scenario-controls">
+
+        <button data-scenario="bearing">
+            Bearing degradation
+        </button>
+
+        <button data-scenario="overload">
+            Motor overload
+        </button>
+
+        <button data-scenario="voltage">
+            Voltage problem
+        </button>
+
+        <button data-scenario="pressure">
+            Pressure loss
+        </button>
+
+        <button data-scenario="comm">
+            Sensor fault
+        </button>
+
+        <button data-scenario="sync">
+            Sync problem
+        </button>
+
+        <button data-scenario="normal">
+            Reset
+        </button>
+
+    </div>
+
+</section>
+
+
+<section class="card architecture-card">
+
+    <div class="section-title">
+        LIVE CPS / IIoT DATA AND MODEL FLOW
+    </div>
+
+
+    <div class="process-flow">
+
+        <div
+            class="process-node"
+            data-stage="sensors"
+        >
+            <span>◉</span>
+
+            <b>
+                Sensors
+            </b>
+
+            <small>
+                Physical data
+            </small>
+        </div>
+
+
+        <div class="animated-edge forward">
+            <i></i>
+            <i></i>
+            <i></i>
+        </div>
+
+
+        <div
+            class="process-node"
+            data-stage="ingestion"
+        >
+            <span>⇩</span>
+
+            <b>
+                Ingestion
+            </b>
+
+            <small>
+                Local processing
+            </small>
+        </div>
+
+
+        <div class="animated-edge forward">
+            <i></i>
+            <i></i>
+        </div>
+
+
+        <div
+            class="process-node"
+            data-stage="sync"
+        >
+            <span>⟳</span>
+
+            <b>
+                Synchronization
+            </b>
+
+            <small>
+                Timestamp alignment
+            </small>
+        </div>
+
+
+        <div class="animated-edge forward">
+            <i></i>
+            <i></i>
+        </div>
+
+
+        <div
+            class="process-node"
+            data-stage="preprocess"
+        >
+            <span>▽</span>
+
+            <b>
+                Preprocessing
+            </b>
+
+            <small>
+                Quality · filtering
+            </small>
+        </div>
+
+
+        <div class="animated-edge bidirectional">
+            <i></i>
+            <i></i>
+            <i></i>
+        </div>
+
+
+        <div
+            class="process-node"
+            data-stage="edge"
+        >
+            <span>AI</span>
+
+            <b>
+                Edge AI
+            </b>
+
+            <small>
+                AE · anomaly · XAI
+            </small>
+        </div>
+
+
+        <div class="animated-edge bidirectional">
+            <i></i>
+            <i></i>
+            <i></i>
+        </div>
+
+
+        <div
+            class="process-node"
+            data-stage="learning"
+        >
+            <span>↻</span>
+
+            <b>
+                Online Learning
+            </b>
+
+            <small>
+                Drift · adaptation
+            </small>
+        </div>
+
+
+        <div class="animated-edge bidirectional">
+            <i></i>
+            <i></i>
+            <i></i>
+        </div>
+
+
+        <div
+            class="process-node"
+            data-stage="cloud"
+        >
+            <span>☁</span>
+
+            <b>
+                Cloud Training
+            </b>
+
+            <small>
+                Validation · transfer
+            </small>
+        </div>
+
+
+        <div class="animated-edge bidirectional">
+            <i></i>
+            <i></i>
+            <i></i>
+        </div>
+
+
+        <div
+            class="process-node"
+            data-stage="dt"
+        >
+            <span>◇</span>
+
+            <b>
+                Digital Twin
+            </b>
+
+            <small>
+                Asset state
+            </small>
+        </div>
+
+
+        <div class="animated-edge bidirectional">
+            <i></i>
+            <i></i>
+            <i></i>
+        </div>
+
+
+        <div
+            class="process-node"
+            data-stage="human"
+        >
+            <span>♟</span>
+
+            <b>
+                Human
+            </b>
+
+            <small>
+                Decision support
+            </small>
+        </div>
+
+    </div>
+
+</section>
+<section class="main-grid">
+<article
+    id="digitalTwinPanel"
+    class="card twin-card"
+>
+
+    <div class="panel-header">
+
+        <div>
+
+            <div class="section-title">
+                DIGITAL TWIN · LIVE CUTAWAY
+            </div>
+
+            <h2 id="machineTitle">
+                Machine
+            </h2>
+
+            <p id="machineLocation">
+                —
+            </p>
+
+        </div>
+
+
+        <span
+            id="machineState"
+            class="status-pill"
+        >
+            —
+        </span>
+
+    </div>
+
+
+    <div class="twin-screen">
+
+        <div class="twin-grid-background"></div>
+
+        <svg
+            id="machineSvg"
+            viewBox="0 0 900 500"
+        >
+        </svg>
+
+
+        <div class="camera-overlay">
+
+            <span>
+                ● LIVE DIGITAL REPRESENTATION
+            </span>
+
+            <span id="syncLabel">
+                SYNC —
+            </span>
+
+        </div>
+
+    </div>
+
+
+    <div class="severity-legend">
+
+        <span>
+            <i class="normal"></i>
+            Normal
+        </span>
+
+        <span>
+            <i class="warning"></i>
+            Warning
+        </span>
+
+        <span>
+            <i class="degraded"></i>
+            Degraded
+        </span>
+
+        <span>
+            <i class="critical"></i>
+            Critical
+        </span>
+
+    </div>
+
+
+    <div
+        id="componentCards"
+        class="component-cards"
+    >
+    </div>
+
+</article>
+
+
+<div class="right-column">
+
+
+<article
+    id="alarmPanel"
+    class="card"
+>
+
+    <div class="panel-header">
+
+        <div>
+
+            <div class="section-title">
+                ACTIVE ALARMS
+            </div>
+
+            <h3>
+                Machine condition
+            </h3>
+
+        </div>
+
+
+        <span
+            id="alarmCount"
+            class="status-pill"
+        >
+            0
+        </span>
+
+    </div>
+
+
+    <div
+        id="alarmList"
+        class="alarm-list"
+    >
+    </div>
+
+</article>
+
+
+<article
+    id="chatPanel"
+    class="card"
+>
+
+    <div class="panel-header">
+
+        <div>
+
+            <div class="section-title">
+                HUMAN ↔ MACHINE
+            </div>
+
+            <h3>
+                Natural-language interface
+            </h3>
+
+        </div>
+
+
+        <span
+            id="chatMode"
+            class="status-pill"
+        >
+            connected
+        </span>
+
+    </div>
+
+
+    <div class="voice-toolbar">
+
+        <select id="voiceLanguage">
+    
+
+    <option value="auto">
+        Auto / operator language
+    </option>
+
+    <option value="pt-PT">
+        🇵🇹 Português (Portugal)
+    </option>
+
+    <option value="en-GB">
+        🇬🇧 English (UK)
+    </option>
+
+    <option value="en-US">
+        🇺🇸 English (US)
+    </option>
+
+    <option value="es-ES">
+        🇪🇸 Español
+    </option>
+
+    <option value="fr-FR">
+        🇫🇷 Français
+    </option>
+
+    <option value="de-DE">
+        🇩🇪 Deutsch
+    </option>
+
+    <option value="it-IT">
+        🇮🇹 Italiano
+    </option>
+
+    <option value="zh-CN">
+        🇨🇳 中文 · Mandarin Chinese
+    </option>
+
+    <option value="ja-JP">
+        🇯🇵 日本語 · Japanese
+    </option>
+
+    <option value="ar-SA">
+        🇸🇦 العربية · Arabic
+    </option>
+
+</select>
+
+        <button
+            id="microphoneButton"
+            class="voice-button"
+        >
+            🎤 Speak
+        </button>
+
+
+        <button
+            id="voiceReplyButton"
+            class="voice-button"
+        >
+            🔊 Voice replies
+        </button>
+
+    </div>
+
+
+    <div class="quick-questions">
+
+        <button data-question="How are you?">
+            How are you?
+        </button>
+
+        <button data-question="What component has a problem?">
+            Problem?
+        </button>
+
+        <button data-question="Show me the bearing condition.">
+            Bearing?
+        </button>
+
+        <button data-question="Are all your sensors working?">
+            Sensors?
+        </button>
+
+        <button data-question="What is your current timestamp?">
+            Timestamp?
+        </button>
+
+        <button data-question="What is your estimated remaining useful life?">
+            RUL?
+        </button>
+
+    </div>
+
+
+    <div
+        id="chatLog"
+        class="chat-log"
+    >
+
+        <div class="message machine-message">
+
+            <b>
+                MACHINE
+            </b>
+
+            <p>
+                I am connected. You may write or speak to me.
+            </p>
+
+        </div>
+
+    </div>
+
+
+    <form
+        id="chatForm"
+        class="chat-form"
+    >
+
+        <input
+            id="chatInput"
+            autocomplete="off"
+            placeholder="Ask the machine..."
+        >
+
+        <button>
+            Send
+        </button>
+
+    </form>
+
+</article>
+
+
+</div>
+
+</section>
+
+
+<!-- ===================================================== -->
+<!-- SENSOR MONITOR                                        -->
+<!-- ===================================================== -->
+
+<section
+    id="sensorPanel"
+    class="card sensors-card"
+>
+
+    <div class="panel-header">
+
+        <div>
+
+            <div class="section-title">
+                SENSOR & CONNECTIVITY MONITOR
+            </div>
+
+            <h2 id="sensorMachineTitle">
+                Selected asset sensors
+            </h2>
+
+        </div>
+
+
+        <span
+            id="sensorSummary"
+            class="status-pill"
+        >
+            —
+        </span>
+
+    </div>
+
+
+    <div class="sensor-layout">
+
+        <div
+            id="sensorNetwork"
+            class="sensor-network"
+        >
+        </div>
+
+
+        <div
+            id="sensorRows"
+            class="sensor-rows"
+        >
+        </div>
+
+    </div>
+
+</section>
+
+
+<!-- ===================================================== -->
+<!-- RECONSTRUCTION MONITOR                                -->
+<!-- ===================================================== -->
+
+<section
+    id="reconstructionPanel"
+    class="card reconstruction-card"
+>
+
+    <div class="panel-header">
+
+        <div>
+
+            <div class="section-title">
+                AUTOENCODER · REAL-TIME MODEL MONITORING
+            </div>
+
+            <h2>
+                Reconstruction Error vs Threshold
+            </h2>
+
+            <small class="scientific-note">
+                Synthetic AE-style monitoring in demonstrator mode
+            </small>
+
+        </div>
+
+
+        <span
+            id="reconstructionDecision"
+            class="status-pill"
+        >
+            NORMAL
+        </span>
+
+    </div>
+
+
+    <div class="reconstruction-summary">
+
+        <div class="metric-box">
+
+            <span>
+                Reconstruction Error
+            </span>
+
+            <strong id="reconstructionError">
+                —
+            </strong>
+
+        </div>
+
+
+        <div class="metric-box">
+
+            <span>
+                Anomaly Threshold
+            </span>
+
+            <strong id="reconstructionThreshold">
+                —
+            </strong>
+
+        </div>
+
+
+        <div class="metric-box">
+
+            <span>
+                Error − Threshold
+            </span>
+
+            <strong id="reconstructionMargin">
+                —
+            </strong>
+
+        </div>
+
+
+        <div class="metric-box">
+
+            <span>
+                Error / Threshold
+            </span>
+
+            <strong id="reconstructionRatio">
+                —
+            </strong>
+
+        </div>
+
+    </div>
+
+
+    <div class="reconstruction-grid">
+
+        <div class="reconstruction-chart-box">
+
+            <div class="chart-title">
+
+                <b>
+                    Live anomaly trajectory
+                </b>
+
+                <span>
+
+                    <i class="error-key"></i>
+                    Reconstruction error
+
+                    <i class="threshold-key"></i>
+                    Threshold
+
+                </span>
+
+            </div>
+
+
+            <svg
+                id="reconstructionChart"
+                viewBox="0 0 900 280"
+            >
+            </svg>
+
+        </div>
+
+
+        <div class="residual-panel">
+
+            <b>
+                Reconstruction residual contribution
+            </b>
+
+            <small>
+                Current contribution by monitored variable
+            </small>
+
+
+            <div
+                id="reconstructionResiduals"
+                class="residual-bars"
+            >
+            </div>
+
+        </div>
+
+    </div>
+
+</section>
+
+
+<!-- ===================================================== -->
+<!-- LEARNING                                              -->
+<!-- ===================================================== -->
+
+<section
+    id="learningPanel"
+    class="card learning-card"
+>
+
+    <div class="panel-header">
+
+        <div>
+
+            <div class="section-title">
+                ONLINE LEARNING & TRANSFER LEARNING
+            </div>
+
+            <h2>
+                Adaptive model lifecycle
+            </h2>
+
+        </div>
+
+
+        <span
+            id="modelVersion"
+            class="status-pill"
+        >
+            —
+        </span>
+
+    </div>
+
+
+    <div class="learning-flow">
+
+        <div
+            class="learning-node"
+            data-learn="data"
+        >
+
+            <span>
+                1
+            </span>
+
+            <b>
+                Drift monitoring
+            </b>
+
+            <small id="driftValue">
+                —
+            </small>
+
+        </div>
+
+
+        <div class="learning-arrow">
+            <i></i>
+            <i></i>
+        </div>
+
+
+        <div
+            class="learning-node"
+            data-learn="candidate"
+        >
+
+            <span>
+                2
+            </span>
+
+            <b>
+                Candidate update
+            </b>
+
+            <small>
+                Online adaptation
+            </small>
+
+        </div>
+
+
+        <div class="learning-arrow">
+            <i></i>
+            <i></i>
+        </div>
+
+
+        <div
+            class="learning-node"
+            data-learn="validation"
+        >
+
+            <span>
+                3
+            </span>
+
+            <b>
+                Cloud validation
+            </b>
+
+            <small id="validationMetrics">
+                Waiting
+            </small>
+
+        </div>
+
+
+        <div class="learning-arrow">
+            <i></i>
+            <i></i>
+        </div>
+
+
+        <div
+            class="learning-node"
+            data-learn="deployment"
+        >
+
+            <span>
+                4
+            </span>
+
+            <b>
+                Model deployment
+            </b>
+
+            <small id="deploymentState">
+                Monitoring
+            </small>
+
+        </div>
+
+    </div>
+
+
+    <div class="progress-header">
+
+        <span>
+            Online adaptation
+        </span>
+
+        <b id="onlinePhase">
+            monitoring
+        </b>
+
+    </div>
+
+
+    <div class="progress-bar">
+
+        <i id="onlineProgress"></i>
+
+    </div>
+
+
+    <div class="transfer-box">
+
+        <div>
+
+            <b>
+                Transfer learning across assets
+            </b>
+
+            <small>
+                Source model → validation → adapted target model
+            </small>
+
+        </div>
+
+
+        <div class="transfer-controls">
+
+            <select id="transferSource">
+            </select>
+
+            <strong>
+                →
+            </strong>
+
+            <select id="transferTarget">
+            </select>
+
+            <button id="transferButton">
+                Run transfer
+            </button>
+
+        </div>
+
+
+        <div
+            id="transferAssets"
+            class="transfer-assets"
+        >
+        </div>
+
+
+        <div class="progress-bar">
+            <i id="transferProgress"></i>
+        </div>
+
+
+        <div id="transferStatus">
+            Idle
+        </div>
+
+    </div>
+
+
+    <!-- ================================================= -->
+    <!-- RESULTS                                           -->
+    <!-- ================================================= -->
+
+    <div class="learning-result-grid">
+
+
+        <div class="result-card">
+
+            <div class="result-card-title">
+                ONLINE ADAPTATION RESULT
+            </div>
+
+            <div
+                id="onlineResult"
+                class="model-result"
+            >
+
+                No completed adaptation yet.
+
+            </div>
+
+        </div>
+
+
+        <div class="result-card">
+
+            <div class="result-card-title">
+                TRANSFER LEARNING RESULT
+            </div>
+
+            <div
+                id="transferResult"
+                class="model-result"
+            >
+
+                No completed transfer yet.
+
+            </div>
+
+        </div>
+
+
+    </div>
+
+</section>
+
+
+</main>
+
+
+<script src="/static/app.js?v=6.2.0"></script>
+
+</body>
+
+</html>

@@ -1,0 +1,3453 @@
+const $ = (selector) => document.querySelector(selector);
+const $$ = (selector) => [...document.querySelectorAll(selector)];
+
+let selectedAsset = "M-01";
+let latestState = null;
+let websocket = null;
+let focusedComponent = null;
+let soundEnabled = false;
+let voiceRepliesEnabled = false;
+let operatorLanguage = navigator.language || "en-US";
+let audioContext = null;
+let currentSpeechAudio = null;
+let currentSpeechUrl = null;
+
+// Voice is tied to a persistent CRITICAL episode, not only to a transient
+// alarm event returned in state.alarms.
+let activeCriticalEpisodeId = null;
+
+const knownAlarmIds = new Set();
+const announcedCriticalAlarmIds = new Set();
+
+const COLORS = {
+    normal: "#45d38b",
+    warning: "#ffc342",
+    degraded: "#ff8a24",
+    critical: "#ff4d5f",
+};
+
+const machineSvg = $("#machineSvg");
+const componentCards = $("#componentCards");
+const sensorRows = $("#sensorRows");
+const sensorNetwork = $("#sensorNetwork");
+const sensorSummary = $("#sensorSummary");
+const sensorMachineTitle = $("#sensorMachineTitle");
+const alarmList = $("#alarmList");
+const alarmCount = $("#alarmCount");
+const chatLog = $("#chatLog");
+const chatForm = $("#chatForm");
+const chatInput = $("#chatInput");
+const chatMode = $("#chatMode");
+
+
+// ============================================================
+// ASSETS
+// ============================================================
+
+async function loadAssets() {
+    const response = await fetch("/api/assets");
+    const data = await response.json();
+
+    $("#machineButtons").innerHTML = data.assets.map((asset) => `
+        <button
+            class="machine-button ${asset.id === selectedAsset ? "active" : ""}"
+            data-asset="${asset.id}"
+        >
+            <b>${asset.id}</b>
+            <small>${asset.short_name}</small>
+        </button>
+    `).join("");
+
+    $("#transferSource").innerHTML = data.assets.map((asset) => `
+        <option value="${asset.id}">
+            ${asset.id} · ${asset.short_name}
+        </option>
+    `).join("");
+
+    $("#transferTarget").innerHTML = data.assets.map((asset) => `
+        <option value="${asset.id}">
+            ${asset.id} · ${asset.short_name}
+        </option>
+    `).join("");
+
+    $("#transferSource").value = "M-01";
+    $("#transferTarget").value = "M-02";
+
+    $("#machineButtons").addEventListener("click", async (event) => {
+        const button = event.target.closest("[data-asset]");
+        if (!button) {
+            return;
+        }
+
+        selectedAsset = button.dataset.asset;
+        focusedComponent = null;
+
+        $$(".machine-button").forEach((item) => {
+            item.classList.toggle(
+                "active",
+                item.dataset.asset === selectedAsset
+            );
+        });
+
+        const stateResponse = await fetch(
+            `/api/state/${selectedAsset}`
+        );
+        const state = await stateResponse.json();
+
+        latestState = state;
+        render(state);
+    });
+}
+
+
+// ============================================================
+// WEBSOCKET
+// ============================================================
+
+function connectWebSocket() {
+    const protocol = location.protocol === "https:" ? "wss" : "ws";
+
+    websocket = new WebSocket(
+        `${protocol}://${location.host}/ws`
+    );
+
+    websocket.addEventListener("open", () => {
+        websocket.send("frontend-ready");
+    });
+
+    websocket.addEventListener("message", (event) => {
+        const message = JSON.parse(event.data);
+
+        if (message.type !== "state") {
+            return;
+        }
+
+        const state = message.assets[selectedAsset];
+
+        if (!state) {
+            return;
+        }
+
+        latestState = state;
+        render(state);
+    });
+
+    websocket.addEventListener("close", () => {
+        setTimeout(connectWebSocket, 1000);
+    });
+}
+
+
+// ============================================================
+// MASTER RENDER
+// ============================================================
+
+function render(state) {
+    $("#machineTitle").textContent =
+        `${state.equipment.name} · ${state.asset_id}`;
+
+    $("#machineLocation").textContent =
+        state.equipment.location;
+
+    $("#sensorMachineTitle").textContent =
+        `${state.asset_id} · ${state.equipment.name} sensors`;
+
+    $("#machineState").textContent =
+        state.digital_twin.state;
+
+    $("#machineState").style.color =
+        twinColour(state.digital_twin.state);
+
+    $("#machineState").classList.toggle(
+        "critical-machine-state",
+        String(state.digital_twin.state || "").toLowerCase()
+            === "critical"
+    );
+
+    $("#syncLabel").textContent =
+        `SYNC ${state.digital_twin.sync_age_ms} ms`;
+
+    $("#machineTimestamp").textContent =
+        formatTimestamp(state.timestamp);
+
+    renderPipeline(state);
+    renderDigitalTwin(state);
+    renderComponentCards(state);
+    renderSensors(state);
+    renderAlarms(state);
+    renderReconstruction(state);
+    renderLearning(state);
+    renderTransfer(state);
+}
+
+
+function formatTimestamp(unixTimestamp) {
+    const date = new Date(unixTimestamp * 1000);
+    return date.toLocaleString();
+}
+
+
+// ============================================================
+// PIPELINE
+// ============================================================
+
+function renderPipeline(state) {
+    const learningActive =
+        state.online_learning.phase !== "monitoring";
+
+    const twinState = String(
+        state.digital_twin.state || ""
+    ).toLowerCase();
+
+    const statuses = {
+        sensors: "active",
+
+        ingestion:
+            state.local.ingestion === "DEGRADED"
+                ? "warning"
+                : "active",
+
+        sync:
+            state.local.synchronization === "DRIFT"
+                ? "warning"
+                : "active",
+
+        preprocess: "active",
+
+        edge: state.edge.status,
+
+        learning:
+            learningActive
+                ? "warning"
+                : "active",
+
+        cloud:
+            learningActive
+                ? "warning"
+                : "active",
+
+        dt:
+            twinState === "critical"
+                ? "critical"
+                : (
+                    twinState === "degraded"
+                    || twinState === "warning"
+                    || twinState === "watch"
+                        ? "warning"
+                        : "active"
+                ),
+
+        human:
+            state.critical_action
+            && state.critical_action.required
+                ? "warning"
+                : "active",
+    };
+
+    $$(".process-node").forEach((node) => {
+        const status = statuses[node.dataset.stage];
+
+        node.classList.toggle(
+            "active",
+            Boolean(status)
+        );
+
+        node.classList.toggle(
+            "warning",
+            status === "warning"
+        );
+
+        node.classList.toggle(
+            "critical",
+            status === "critical"
+        );
+    });
+}
+
+
+// ============================================================
+// DIGITAL TWIN
+// ============================================================
+
+function componentClass(state, componentId) {
+    const component = state.components[componentId];
+
+    if (!component) {
+        return "normal";
+    }
+
+    return component.status;
+}
+
+
+function pumpTwin(state) {
+    return `
+    <g
+        data-component="motor"
+        class="component-shape ${componentClass(state, "motor")}"
+    >
+        <rect
+            x="75"
+            y="165"
+            width="260"
+            height="160"
+            rx="28"
+            class="machine-metal"
+        />
+
+        ${Array.from(
+            {length: 9},
+            (_, i) => `
+                <line
+                    x1="${100 + i * 24}"
+                    y1="175"
+                    x2="${100 + i * 24}"
+                    y2="310"
+                    class="cooling-fin"
+                />
+            `
+        ).join("")}
+
+        <circle
+            cx="105"
+            cy="245"
+            r="55"
+            class="end-cap"
+        />
+
+        <text
+            x="205"
+            y="345"
+            text-anchor="middle"
+            class="machine-part-label"
+        >
+            ELECTRIC MOTOR
+        </text>
+    </g>
+
+    <rect
+        x="330"
+        y="232"
+        width="210"
+        height="25"
+        rx="8"
+        class="steel-shaft"
+    />
+
+    <g
+        data-component="bearing"
+        class="component-shape ${componentClass(state, "bearing")}"
+    >
+        <circle
+            cx="390"
+            cy="245"
+            r="48"
+            class="status-surface"
+        />
+
+        <circle
+            cx="390"
+            cy="245"
+            r="24"
+            class="bearing-inner"
+        />
+
+        <text
+            x="390"
+            y="315"
+            text-anchor="middle"
+            class="machine-part-label"
+        >
+            BEARING
+        </text>
+    </g>
+
+    <g
+        data-component="seal"
+        class="component-shape ${componentClass(state, "seal")}"
+    >
+        <circle
+            cx="475"
+            cy="245"
+            r="35"
+            class="status-surface"
+        />
+
+        <circle
+            cx="475"
+            cy="245"
+            r="18"
+            class="bearing-inner"
+        />
+
+        <text
+            x="475"
+            y="300"
+            text-anchor="middle"
+            class="machine-part-label"
+        >
+            SEAL
+        </text>
+    </g>
+
+    <g
+        data-component="impeller"
+        class="component-shape ${componentClass(state, "impeller")}"
+    >
+        <path
+            d="
+                M545 135
+                C700 100 810 185 790 290
+                C775 375 650 390 570 325
+                C520 285 520 185 545 135 Z
+            "
+            class="pump-volute"
+        />
+
+        <g
+            class="rotating-component"
+            style="transform-origin: 655px 245px;"
+        >
+            <circle
+                cx="655"
+                cy="245"
+                r="85"
+                class="impeller-ring"
+            />
+
+            ${Array.from(
+                {length: 6},
+                (_, index) => {
+                    const angle = index * 60;
+
+                    return `
+                    <path
+                        d="
+                            M655 245
+                            C680 205 700 180 720 178
+                            C708 212 690 235 655 245 Z
+                        "
+                        class="impeller-blade"
+                        transform="
+                            rotate(
+                                ${angle}
+                                655
+                                245
+                            )
+                        "
+                    />
+                    `;
+                }
+            ).join("")}
+        </g>
+
+        <text
+            x="665"
+            y="410"
+            text-anchor="middle"
+            class="machine-part-label"
+        >
+            IMPELLER / PUMP BODY
+        </text>
+    </g>
+
+    <g
+        data-component="cooling"
+        class="component-shape ${componentClass(state, "cooling")}"
+    >
+        <rect
+            x="110"
+            y="375"
+            width="185"
+            height="55"
+            rx="12"
+            class="status-surface"
+        />
+
+        <text
+            x="202"
+            y="408"
+            text-anchor="middle"
+            class="machine-part-label"
+        >
+            COOLING SYSTEM
+        </text>
+    </g>
+    `;
+}
+
+
+function motorTwin(state) {
+    return `
+    <rect
+        x="85"
+        y="150"
+        width="590"
+        height="210"
+        rx="55"
+        class="outer-housing"
+    />
+
+    <g
+        data-component="stator"
+        class="component-shape ${componentClass(state, "stator")}"
+    >
+        <rect
+            x="130"
+            y="185"
+            width="410"
+            height="140"
+            rx="38"
+            class="status-surface"
+        />
+
+        ${Array.from(
+            {length: 12},
+            (_, index) => `
+                <rect
+                    x="${150 + index * 30}"
+                    y="198"
+                    width="14"
+                    height="114"
+                    rx="5"
+                    class="stator-coil"
+                />
+            `
+        ).join("")}
+
+        <text
+            x="330"
+            y="385"
+            text-anchor="middle"
+            class="machine-part-label"
+        >
+            STATOR
+        </text>
+    </g>
+
+    <g
+        data-component="rotor"
+        class="component-shape ${componentClass(state, "rotor")}"
+    >
+        <rect
+            x="180"
+            y="225"
+            width="430"
+            height="58"
+            rx="28"
+            class="rotor-shaft"
+        />
+
+        <text
+            x="395"
+            y="258"
+            text-anchor="middle"
+            class="machine-part-label"
+        >
+            ROTOR
+        </text>
+    </g>
+
+    <g
+        data-component="bearing"
+        class="component-shape ${componentClass(state, "bearing")}"
+    >
+        <circle
+            cx="620"
+            cy="255"
+            r="55"
+            class="status-surface"
+        />
+
+        <circle
+            cx="620"
+            cy="255"
+            r="25"
+            class="bearing-inner"
+        />
+
+        <text
+            x="620"
+            y="335"
+            text-anchor="middle"
+            class="machine-part-label"
+        >
+            BEARING
+        </text>
+    </g>
+
+    <g
+        data-component="inverter"
+        class="component-shape ${componentClass(state, "inverter")}"
+    >
+        <rect
+            x="700"
+            y="150"
+            width="145"
+            height="145"
+            rx="14"
+            class="status-surface"
+        />
+
+        <path
+            d="
+                M725 240
+                Q750 180 775 240
+                T825 240
+            "
+            class="electric-wave"
+        />
+
+        <text
+            x="772"
+            y="325"
+            text-anchor="middle"
+            class="machine-part-label"
+        >
+            INVERTER
+        </text>
+    </g>
+
+    <g
+        data-component="cooling"
+        class="component-shape ${componentClass(state, "cooling")}"
+    >
+        <circle
+            cx="105"
+            cy="255"
+            r="68"
+            class="status-surface"
+        />
+
+        <g
+            class="rotating-component"
+            style="transform-origin: 105px 255px;"
+        >
+            ${Array.from(
+                {length: 5},
+                (_, i) => `
+                    <ellipse
+                        cx="105"
+                        cy="215"
+                        rx="13"
+                        ry="36"
+                        class="fan-blade"
+                        transform="
+                            rotate(
+                                ${i * 72}
+                                105
+                                255
+                            )
+                        "
+                    />
+                `
+            ).join("")}
+        </g>
+
+        <text
+            x="105"
+            y="350"
+            text-anchor="middle"
+            class="machine-part-label"
+        >
+            COOLING
+        </text>
+    </g>
+    `;
+}
+
+
+function gearboxTwin(state) {
+    return `
+    <path
+        d="
+            M160 125
+            H685
+            Q735 125 735 175
+            V330
+            Q735 380 685 380
+            H160
+            Q110 380 110 330
+            V175
+            Q110 125 160 125
+        "
+        class="outer-housing"
+    />
+
+    <g
+        data-component="input_shaft"
+        class="component-shape ${componentClass(state, "input_shaft")}"
+    >
+        <rect
+            x="45"
+            y="235"
+            width="195"
+            height="30"
+            rx="8"
+            class="status-surface"
+        />
+
+        <text
+            x="145"
+            y="300"
+            text-anchor="middle"
+            class="machine-part-label"
+        >
+            INPUT SHAFT
+        </text>
+    </g>
+
+    <g
+        data-component="gears"
+        class="component-shape ${componentClass(state, "gears")}"
+    >
+        <circle
+            cx="350"
+            cy="245"
+            r="105"
+            class="gear"
+        />
+
+        <circle
+            cx="515"
+            cy="245"
+            r="78"
+            class="gear"
+        />
+
+        <circle
+            cx="350"
+            cy="245"
+            r="35"
+            class="bearing-inner"
+        />
+
+        <circle
+            cx="515"
+            cy="245"
+            r="28"
+            class="bearing-inner"
+        />
+
+        <text
+            x="430"
+            y="410"
+            text-anchor="middle"
+            class="machine-part-label"
+        >
+            GEAR SET
+        </text>
+    </g>
+
+    <g
+        data-component="bearing"
+        class="component-shape ${componentClass(state, "bearing")}"
+    >
+        <circle
+            cx="625"
+            cy="245"
+            r="48"
+            class="status-surface"
+        />
+
+        <circle
+            cx="625"
+            cy="245"
+            r="20"
+            class="bearing-inner"
+        />
+    </g>
+
+    <g
+        data-component="output_shaft"
+        class="component-shape ${componentClass(state, "output_shaft")}"
+    >
+        <rect
+            x="610"
+            y="235"
+            width="230"
+            height="30"
+            rx="8"
+            class="status-surface"
+        />
+
+        <text
+            x="735"
+            y="300"
+            text-anchor="middle"
+            class="machine-part-label"
+        >
+            OUTPUT SHAFT
+        </text>
+    </g>
+
+    <g
+        data-component="lubrication"
+        class="component-shape ${componentClass(state, "lubrication")}"
+    >
+        <rect
+            x="275"
+            y="420"
+            width="300"
+            height="55"
+            rx="12"
+            class="status-surface"
+        />
+
+        <text
+            x="425"
+            y="454"
+            text-anchor="middle"
+            class="machine-part-label"
+        >
+            LUBRICATION SYSTEM
+        </text>
+    </g>
+    `;
+}
+
+
+function compressorTwin(state) {
+    return `
+    <g
+        data-component="motor"
+        class="component-shape ${componentClass(state, "motor")}"
+    >
+        <rect
+            x="65"
+            y="180"
+            width="230"
+            height="145"
+            rx="32"
+            class="status-surface"
+        />
+
+        ${Array.from(
+            {length: 8},
+            (_, index) => `
+                <line
+                    x1="${90 + index * 25}"
+                    y1="190"
+                    x2="${90 + index * 25}"
+                    y2="315"
+                    class="cooling-fin"
+                />
+            `
+        ).join("")}
+
+        <text
+            x="180"
+            y="355"
+            text-anchor="middle"
+            class="machine-part-label"
+        >
+            DRIVE MOTOR
+        </text>
+    </g>
+
+    <rect
+        x="295"
+        y="238"
+        width="100"
+        height="26"
+        class="steel-shaft"
+    />
+
+    <g
+        data-component="bearing"
+        class="component-shape ${componentClass(state, "bearing")}"
+    >
+        <circle
+            cx="355"
+            cy="251"
+            r="48"
+            class="status-surface"
+        />
+
+        <circle
+            cx="355"
+            cy="251"
+            r="21"
+            class="bearing-inner"
+        />
+    </g>
+
+    <g
+        data-component="compression_stage"
+        class="component-shape ${componentClass(state, "compression_stage")}"
+    >
+        <rect
+            x="410"
+            y="125"
+            width="260"
+            height="250"
+            rx="55"
+            class="status-surface"
+        />
+
+        <circle
+            cx="490"
+            cy="250"
+            r="65"
+            class="compressor-stage"
+        />
+
+        <circle
+            cx="590"
+            cy="250"
+            r="65"
+            class="compressor-stage"
+        />
+
+        <text
+            x="540"
+            y="405"
+            text-anchor="middle"
+            class="machine-part-label"
+        >
+            COMPRESSION STAGE
+        </text>
+    </g>
+
+    <g
+        data-component="air_circuit"
+        class="component-shape ${componentClass(state, "air_circuit")}"
+    >
+        <path
+            d="
+                M665 195
+                H795
+                V315
+                H690
+            "
+            class="air-pipe"
+        />
+
+        <text
+            x="755"
+            y="350"
+            text-anchor="middle"
+            class="machine-part-label"
+        >
+            AIR CIRCUIT
+        </text>
+    </g>
+
+    <g
+        data-component="cooling"
+        class="component-shape ${componentClass(state, "cooling")}"
+    >
+        <rect
+            x="120"
+            y="405"
+            width="190"
+            height="55"
+            rx="12"
+            class="status-surface"
+        />
+
+        <text
+            x="215"
+            y="439"
+            text-anchor="middle"
+            class="machine-part-label"
+        >
+            COOLING
+        </text>
+    </g>
+    `;
+}
+
+
+function renderDigitalTwin(state) {
+    let machineMarkup = "";
+
+    if (state.equipment.type === "pump") {
+        machineMarkup = pumpTwin(state);
+    } else if (state.equipment.type === "motor") {
+        machineMarkup = motorTwin(state);
+    } else if (state.equipment.type === "gearbox") {
+        machineMarkup = gearboxTwin(state);
+    } else {
+        machineMarkup = compressorTwin(state);
+    }
+
+    machineSvg.innerHTML = machineMarkup;
+
+    machineSvg.querySelectorAll("[data-component]").forEach(
+        (element) => {
+            const componentId =
+                element.dataset.component;
+
+            if (
+                componentId
+                === focusedComponent
+            ) {
+                element.classList.add(
+                    "focused-component"
+                );
+            }
+
+            element.addEventListener(
+                "click",
+                () => {
+                    focusComponent(
+                        componentId
+                    );
+                }
+            );
+        }
+    );
+}
+
+
+// ============================================================
+// COMPONENT CARDS
+// ============================================================
+
+function renderComponentCards(state) {
+    componentCards.innerHTML =
+        Object.values(state.components).map(
+            (component) => `
+            <div
+                class="component-card ${component.status}"
+                data-component-card="${component.id}"
+            >
+                <div class="component-card-header">
+                    <b>${component.name}</b>
+                    <strong>
+                        ${component.status.toUpperCase()}
+                    </strong>
+                </div>
+
+                <div class="component-health">
+                    <span>Health</span>
+                    <b>${component.health.toFixed(1)}%</b>
+                </div>
+
+                <div class="health-bar">
+                    <i
+                        style="
+                            width:${component.health}%;
+                            background:${COLORS[component.status]};
+                        "
+                    ></i>
+                </div>
+
+                <div class="component-health">
+                    <span>Degradation</span>
+                    <b>${component.degradation.toFixed(1)}%</b>
+                </div>
+
+                <div class="rul-value">
+                    Estimated RUL
+                    <strong>
+                        ${component.rul_label}
+                    </strong>
+                </div>
+            </div>
+        `
+        ).join("");
+
+    $$("[data-component-card]").forEach(
+        (element) => {
+            element.addEventListener(
+                "click",
+                () => {
+                    focusComponent(
+                        element.dataset.componentCard
+                    );
+                }
+            );
+        }
+    );
+}
+
+
+function focusComponent(componentId) {
+    focusedComponent = componentId;
+
+    if (!latestState) {
+        return;
+    }
+
+    renderDigitalTwin(latestState);
+
+    const component =
+        latestState.components[
+            componentId
+        ];
+
+    if (component) {
+        highlightSensors(
+            component.sensors
+        );
+    }
+}
+
+
+// ============================================================
+// SENSORS
+// ============================================================
+
+function renderSensors(state) {
+    const sensors =
+        Object.entries(state.sensors);
+
+    const online =
+        sensors.filter(
+            ([, sensor]) => sensor.online
+        ).length;
+
+    sensorSummary.textContent =
+        `${online}/${sensors.length} online`;
+
+    sensorSummary.style.color =
+        online === sensors.length
+            ? COLORS.normal
+            : COLORS.critical;
+
+    sensorRows.innerHTML =
+        sensors.map(
+            ([sensorId, sensor]) => {
+                const value =
+                    sensor.value === null
+                        ? "No data"
+                        : `${sensor.value} ${sensor.unit}`;
+
+                return `
+                <div
+                    class="sensor-row"
+                    data-sensor-row="${sensorId}"
+                >
+                    <div>
+                        <b>${sensor.name}</b>
+                        <small>${sensorId}</small>
+                    </div>
+
+                    <span>
+                        ${pretty(sensor.component)}
+                    </span>
+
+                    <span>
+                        <i
+                            class="
+                                sensor-dot
+                                ${sensor.online ? "online" : "offline"}
+                            "
+                        ></i>
+
+                        ${sensor.online ? "Online" : "Offline"}
+                    </span>
+
+                    <span>
+                        ${value}
+                    </span>
+
+                    <span>
+                        ${sensor.latency_ms} ms
+                    </span>
+
+                    <span>
+                        ${sensor.signal_quality}%
+                    </span>
+                </div>
+                `;
+            }
+        ).join("");
+
+    renderSensorNetwork(
+        sensors
+    );
+}
+
+
+function renderSensorNetwork(sensors) {
+    const centerX = 350;
+    const centerY = 160;
+    const radiusX = 285;
+    const radiusY = 120;
+
+    let svg = `
+    <svg viewBox="0 0 700 320">
+        <circle
+            cx="${centerX}"
+            cy="${centerY}"
+            r="42"
+            class="edge-gateway"
+        />
+
+        <text
+            x="${centerX}"
+            y="${centerY - 5}"
+            text-anchor="middle"
+            class="gateway-label"
+        >
+            EDGE
+        </text>
+
+        <text
+            x="${centerX}"
+            y="${centerY + 13}"
+            text-anchor="middle"
+            class="gateway-label-small"
+        >
+            ${selectedAsset}
+        </text>
+    `;
+
+    sensors.forEach(
+        ([sensorId, sensor], index) => {
+            const angle =
+                (
+                    Math.PI
+                    * 2
+                    * index
+                    / sensors.length
+                )
+                - Math.PI / 2;
+
+            const x =
+                centerX
+                + Math.cos(angle)
+                * radiusX;
+
+            const y =
+                centerY
+                + Math.sin(angle)
+                * radiusY;
+
+            const colour =
+                sensor.online
+                    ? COLORS.normal
+                    : COLORS.critical;
+
+            svg += `
+            <line
+                x1="${x}"
+                y1="${y}"
+                x2="${centerX}"
+                y2="${centerY}"
+                stroke="${colour}"
+                stroke-width="2"
+                stroke-dasharray="${sensor.online ? "5 5" : "12 8"}"
+            />
+            `;
+
+            if (sensor.online) {
+                svg += `
+                <circle
+                    r="5"
+                    fill="#36cffa"
+                >
+                    <animateMotion
+                        dur="${1.5 + index * 0.08}s"
+                        repeatCount="indefinite"
+                        path="
+                            M ${x} ${y}
+                            L ${centerX} ${centerY}
+                        "
+                    />
+                </circle>
+                `;
+            }
+
+            svg += `
+            <circle
+                cx="${x}"
+                cy="${y}"
+                r="26"
+                fill="#061827"
+                stroke="${colour}"
+                stroke-width="3"
+            />
+
+            <text
+                x="${x}"
+                y="${y - 3}"
+                text-anchor="middle"
+                class="sensor-node-label"
+            >
+                ${sensor.signal.toUpperCase()}
+            </text>
+
+            <text
+                x="${x}"
+                y="${y + 11}"
+                text-anchor="middle"
+                class="sensor-node-small"
+            >
+                ${sensor.online ? "ONLINE" : "OFFLINE"}
+            </text>
+            `;
+        }
+    );
+
+    svg += `</svg>`;
+
+    sensorNetwork.innerHTML =
+        svg;
+}
+
+
+function highlightSensors(sensorIds) {
+    $$("[data-sensor-row]").forEach(
+        (row) => {
+            row.classList.toggle(
+                "sensor-focused",
+                sensorIds.includes(
+                    row.dataset.sensorRow
+                )
+            );
+        }
+    );
+}
+
+
+// ============================================================
+// ALARMS + CRITICAL STOP COUNTDOWN
+// ============================================================
+
+function renderAlarms(state) {
+    const active =
+        state.active_alarms || [];
+
+    alarmCount.textContent =
+        active.length;
+
+    let html =
+        active.length
+            ? active.map(
+                (alarm) => `
+                <div
+                    class="alarm-item ${alarm.severity}"
+                >
+                    <div class="alarm-header">
+                        <b>${alarm.title}</b>
+                        <strong>
+                            ${alarm.severity.toUpperCase()}
+                        </strong>
+                    </div>
+
+                    <p>
+                        ${alarm.recommendation}
+                    </p>
+                </div>
+                `
+            ).join("")
+            : `
+                <p class="muted">
+                    No active alarm.
+                </p>
+            `;
+
+    if (
+        state.critical_action
+        && state.critical_action.required
+    ) {
+        const critical =
+            state.critical_action;
+
+        const remainingSeconds =
+            Math.max(
+                0,
+                critical.stop_by
+                - Date.now() / 1000
+            );
+
+        const hours =
+            Math.floor(
+                remainingSeconds / 3600
+            );
+
+        const minutes =
+            Math.floor(
+                (
+                    remainingSeconds
+                    % 3600
+                )
+                / 60
+            );
+
+        const seconds =
+            Math.floor(
+                remainingSeconds
+                % 60
+            );
+
+        const countdown =
+            `${String(hours).padStart(2, "0")}:`
+            + `${String(minutes).padStart(2, "0")}:`
+            + `${String(seconds).padStart(2, "0")}`;
+
+        const stopTime =
+            new Date(
+                critical.stop_by
+                * 1000
+            )
+            .toLocaleTimeString(
+                [],
+                {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                }
+            );
+
+        html = `
+            <div class="critical-stop-panel">
+                <strong>
+                    ⚠ CONTROLLED SHUTDOWN REQUIRED
+                </strong>
+
+                <span>
+                    Limiting component:
+                    <b>
+                        ${critical.component_name}
+                    </b>
+                </span>
+
+                <span>
+                    Estimated limiting RUL:
+                    <b>
+                        ${critical.machine_limiting_rul_label}
+                    </b>
+                </span>
+
+                <span>
+                    Prototype stop-request window:
+                    <b>
+                        ${Number(
+                            critical.stop_within_hours
+                        ).toFixed(2)} h
+                    </b>
+                </span>
+
+                <span>
+                    Stop no later than:
+                    <b>
+                        ${stopTime}
+                    </b>
+                </span>
+
+                <div class="critical-countdown-label">
+                    REQUESTED STOP COUNTDOWN
+                </div>
+
+                <div class="critical-countdown">
+                    ${countdown}
+                </div>
+            </div>
+        ` + html;
+    }
+
+    alarmList.innerHTML =
+        html;
+
+    // Warning beeps still use newly-created alarm events.
+    for (const alarm of state.alarms) {
+        if (
+            !alarm.id
+            || knownAlarmIds.has(alarm.id)
+        ) {
+            continue;
+        }
+
+        knownAlarmIds.add(
+            alarm.id
+        );
+
+        if (
+            alarm.severity === "warning"
+        ) {
+            playWarningAlarm();
+        }
+    }
+
+    // Critical voice is based on the persistent CRITICAL episode.
+    // This fixes the case where active_alarms is critical but state.alarms
+    // is empty because the event was already emitted on a previous frame.
+    handleCriticalEpisodeVoice(
+        state
+    );
+}
+
+
+// ============================================================
+// CRITICAL EPISODE VOICE TRIGGER
+// ============================================================
+
+function handleCriticalEpisodeVoice(
+    state
+) {
+    const critical =
+        state.critical_action;
+
+    const machineIsCritical =
+        String(
+            state.digital_twin.state
+            || ""
+        )
+        .toLowerCase()
+        === "critical";
+
+    if (
+        !machineIsCritical
+        || !critical
+        || !critical.required
+    ) {
+        activeCriticalEpisodeId =
+            null;
+
+        return;
+    }
+
+    const episodeId =
+        String(
+            critical.episode_id
+            || (
+                `${state.asset_id}:`
+                + `${critical.component_id}:`
+                + `${critical.started_at || critical.stop_by}`
+            )
+        );
+
+    if (
+        activeCriticalEpisodeId
+        === episodeId
+    ) {
+        return;
+    }
+
+    // Mark this episode before speaking so WebSocket frames cannot
+    // trigger overlapping announcements.
+    activeCriticalEpisodeId =
+        episodeId;
+
+    playCriticalAlarm();
+
+    // Critical voice bypasses the normal Voice replies toggle.
+    announceCriticalAlarm(
+        state,
+        null
+    );
+}
+
+
+// ============================================================
+// SOUND
+// ============================================================
+
+$("#soundButton").addEventListener(
+    "click",
+    () => {
+        soundEnabled =
+            !soundEnabled;
+
+        if (
+            soundEnabled
+            && !audioContext
+        ) {
+            audioContext =
+                new (
+                    window.AudioContext
+                    || window.webkitAudioContext
+                )();
+        }
+
+        $("#soundButton").textContent =
+            soundEnabled
+                ? "🔊 Alerts ON"
+                : "🔇 Enable alerts";
+    }
+);
+
+
+function tone(
+    frequency,
+    duration,
+    delay = 0
+) {
+    if (
+        !soundEnabled
+        || !audioContext
+    ) {
+        return;
+    }
+
+    const oscillator =
+        audioContext.createOscillator();
+
+    const gain =
+        audioContext.createGain();
+
+    oscillator.frequency.value =
+        frequency;
+
+    gain.gain.setValueAtTime(
+        0.001,
+        audioContext.currentTime + delay
+    );
+
+    gain.gain.exponentialRampToValueAtTime(
+        0.18,
+        audioContext.currentTime
+        + delay
+        + 0.02
+    );
+
+    gain.gain.exponentialRampToValueAtTime(
+        0.001,
+        audioContext.currentTime
+        + delay
+        + duration
+    );
+
+    oscillator
+        .connect(gain)
+        .connect(
+            audioContext.destination
+        );
+
+    oscillator.start(
+        audioContext.currentTime
+        + delay
+    );
+
+    oscillator.stop(
+        audioContext.currentTime
+        + delay
+        + duration
+        + 0.05
+    );
+}
+
+
+function playWarningAlarm() {
+    tone(
+        520,
+        0.20
+    );
+}
+
+
+function playCriticalAlarm() {
+    tone(
+        880,
+        0.25,
+        0
+    );
+
+    tone(
+        660,
+        0.25,
+        0.30
+    );
+
+    tone(
+        880,
+        0.35,
+        0.60
+    );
+}
+
+
+// ============================================================
+// AUTOMATIC CRITICAL VOICE ALARM
+// ============================================================
+
+function announceCriticalAlarm(
+    state,
+    alarm
+) {
+    const critical =
+        state.critical_action;
+
+    if (
+        !critical
+        || !critical.required
+    ) {
+        return;
+    }
+
+    const rul =
+        critical
+        .machine_limiting_rul_label
+        || "unknown";
+
+    const stopHours =
+        Number(
+            critical
+            .stop_within_hours
+            || 3
+        );
+
+    const stopTime =
+        new Date(
+            critical.stop_by
+            * 1000
+        )
+        .toLocaleTimeString(
+            [],
+            {
+                hour: "2-digit",
+                minute: "2-digit",
+            }
+        );
+
+    const component =
+        critical
+        .component_name
+        || "machine component";
+
+    const selectedLocale =
+        selectedOperatorLocale();
+
+    const effectiveLocale =
+        selectedLocale === "auto"
+            ? (
+                operatorLanguage
+                || navigator.language
+                || "en-US"
+            )
+            : selectedLocale;
+
+    const language =
+        String(
+            effectiveLocale
+        )
+        .toLowerCase();
+
+    let message;
+
+    if (
+        language.startsWith("pt")
+    ) {
+        message =
+            (
+                `Alerta crítico na máquina `
+                + `${state.asset_id}. `
+                + `O componente ${component} `
+                + `encontra-se em condição crítica. `
+                + `A vida útil restante estimada `
+                + `do componente limitante é ${rul}. `
+                + `Deve ser solicitada uma paragem `
+                + `controlada para inspeção e manutenção `
+                + `dentro de ${stopHours.toFixed(1)} horas, `
+                + `não depois das ${stopTime}.`
+            );
+
+    } else if (
+        language.startsWith("es")
+    ) {
+        message =
+            (
+                `Alerta crítica en la máquina `
+                + `${state.asset_id}. `
+                + `El componente ${component} `
+                + `está en condición crítica. `
+                + `La vida útil restante estimada `
+                + `es ${rul}. `
+                + `Debe solicitarse una parada controlada `
+                + `para inspección y mantenimiento `
+                + `en un máximo de `
+                + `${stopHours.toFixed(1)} horas, `
+                + `antes de las ${stopTime}.`
+            );
+
+    } else if (
+        language.startsWith("fr")
+    ) {
+        message =
+            (
+                `Alerte critique sur la machine `
+                + `${state.asset_id}. `
+                + `Le composant ${component} `
+                + `est dans un état critique. `
+                + `La durée de vie utile restante `
+                + `estimée est de ${rul}. `
+                + `Un arrêt contrôlé doit être demandé `
+                + `dans un délai maximum de `
+                + `${stopHours.toFixed(1)} heures, `
+                + `avant ${stopTime}.`
+            );
+
+    } else if (
+        language.startsWith("de")
+    ) {
+        message =
+            (
+                `Kritischer Alarm an Maschine `
+                + `${state.asset_id}. `
+                + `Die Komponente ${component} `
+                + `befindet sich in einem kritischen Zustand. `
+                + `Die geschätzte verbleibende Nutzungsdauer `
+                + `beträgt ${rul}. `
+                + `Ein kontrollierter Stillstand für Inspektion `
+                + `und Wartung muss innerhalb von `
+                + `${stopHours.toFixed(1)} Stunden erfolgen, `
+                + `spätestens um ${stopTime}.`
+            );
+
+    } else if (
+        language.startsWith("it")
+    ) {
+        message =
+            (
+                `Allarme critico sulla macchina `
+                + `${state.asset_id}. `
+                + `Il componente ${component} `
+                + `è in condizioni critiche. `
+                + `La vita utile residua stimata `
+                + `è ${rul}. `
+                + `È necessario richiedere un arresto controllato `
+                + `per ispezione e manutenzione entro `
+                + `${stopHours.toFixed(1)} ore, `
+                + `non oltre le ${stopTime}.`
+            );
+
+    } else if (
+        language.startsWith("ar")
+    ) {
+        message =
+            (
+                `تنبيه حرج للآلة ${state.asset_id}. `
+                + `المكوّن ${component} في حالة حرجة. `
+                + `العمر التشغيلي المتبقي المقدر هو ${rul}. `
+                + `يجب طلب إيقاف منظم للفحص والصيانة خلال `
+                + `${stopHours.toFixed(1)} ساعة، `
+                + `وفي موعد أقصاه ${stopTime}.`
+            );
+
+    } else if (
+        language.startsWith("ja")
+    ) {
+        message =
+            (
+                `機械 ${state.asset_id} に重大警報があります。`
+                + `${component} は重大な状態です。`
+                + `推定残存耐用時間は ${rul} です。`
+                + `点検と保守のため、`
+                + `${stopHours.toFixed(1)} 時間以内、`
+                + `遅くとも ${stopTime} までに`
+                + `計画停止を要求してください。`
+            );
+
+    } else if (
+        language.startsWith("zh")
+    ) {
+        message =
+            (
+                `机器 ${state.asset_id} 出现严重警报。`
+                + `部件 ${component} 当前处于严重状态。`
+                + `预计剩余使用寿命为 ${rul}。`
+                + `必须在 ${stopHours.toFixed(1)} 小时内`
+                + `申请受控停机进行检查和维护，`
+                + `最迟不得晚于 ${stopTime}。`
+            );
+
+    } else {
+        message =
+            (
+                `Critical alert on machine `
+                + `${state.asset_id}. `
+                + `${component} is in critical condition. `
+                + `The estimated limiting remaining `
+                + `useful life is ${rul}. `
+                + `A controlled shutdown for inspection `
+                + `and maintenance must be requested `
+                + `within ${stopHours.toFixed(1)} hours, `
+                + `no later than ${stopTime}.`
+            );
+    }
+
+    // Critical voice alerts bypass the normal Voice replies toggle.
+    // ElevenLabs is attempted first; Web Speech is the automatic fallback.
+    playNaturalSpeech(
+        message,
+        effectiveLocale,
+        "critical"
+    );
+}
+
+
+// ============================================================
+// VOICE INPUT
+// ============================================================
+
+const SpeechRecognition =
+    window.SpeechRecognition
+    || window.webkitSpeechRecognition;
+
+let recognition = null;
+
+if (SpeechRecognition) {
+    recognition =
+        new SpeechRecognition();
+
+    recognition.continuous =
+        false;
+
+    recognition.interimResults =
+        false;
+
+    recognition.onstart =
+        () => {
+            $("#microphoneButton")
+                .classList.add(
+                    "listening"
+                );
+
+            $("#microphoneButton")
+                .textContent =
+                    "🎙 Listening...";
+        };
+
+    recognition.onend =
+        () => {
+            $("#microphoneButton")
+                .classList.remove(
+                    "listening"
+                );
+
+            $("#microphoneButton")
+                .textContent =
+                    "🎤 Speak";
+        };
+
+    recognition.onspeechend =
+        () => {
+            recognition.stop();
+        };
+
+    recognition.onresult =
+        async (event) => {
+            const transcript =
+                event
+                .results[
+                    event.results.length
+                    - 1
+                ][0]
+                .transcript
+                .trim();
+
+            if (!transcript) {
+                return;
+            }
+
+            chatInput.value =
+                transcript;
+
+            await sendMachineQuestion(
+                transcript
+            );
+
+            chatInput.value =
+                "";
+        };
+
+    recognition.onerror =
+        (event) => {
+            console.error(
+                "Speech recognition error:",
+                event.error
+            );
+
+            appendChat(
+                "machine",
+                (
+                    "Voice input could not be captured. "
+                    + "Please check microphone permission "
+                    + `(${event.error}).`
+                )
+            );
+        };
+
+} else {
+    $("#microphoneButton").disabled =
+        true;
+
+    $("#microphoneButton").textContent =
+        "🎤 Not supported";
+}
+
+
+$("#microphoneButton").addEventListener(
+    "click",
+    () => {
+        if (!recognition) {
+            return;
+        }
+
+        const selectedLanguage =
+            selectedOperatorLocale();
+
+        recognition.lang =
+            selectedLanguage === "auto"
+                ? (
+                    operatorLanguage
+                    || navigator.language
+                    || "en-US"
+                )
+                : selectedLanguage;
+
+        recognition.start();
+    }
+);
+
+
+// ============================================================
+// OPERATOR LANGUAGE
+// ============================================================
+
+function selectedOperatorLocale() {
+    const selector =
+        $("#voiceLanguage");
+
+    if (!selector) {
+        return "auto";
+    }
+
+    return (
+        selector.value
+        || "auto"
+    );
+}
+
+
+function syncOperatorLanguageFromSelector() {
+    const selected =
+        selectedOperatorLocale();
+
+    operatorLanguage =
+        selected === "auto"
+            ? (
+                navigator.language
+                || "en-US"
+            )
+            : selected;
+}
+
+
+if (
+    $("#voiceLanguage")
+) {
+    $("#voiceLanguage").addEventListener(
+        "change",
+        () => {
+            syncOperatorLanguageFromSelector();
+        }
+    );
+}
+
+
+// ============================================================
+// VOICE OUTPUT — ELEVENLABS FIRST, WEB SPEECH FALLBACK
+// ============================================================
+
+$("#voiceReplyButton").addEventListener(
+    "click",
+    () => {
+        voiceRepliesEnabled =
+            !voiceRepliesEnabled;
+
+        $("#voiceReplyButton").textContent =
+            voiceRepliesEnabled
+                ? "🔊 Voice replies ON"
+                : "🔊 Voice replies";
+    }
+);
+
+
+function selectBrowserVoice(
+    locale
+) {
+    if (
+        !(
+            "speechSynthesis"
+            in window
+        )
+    ) {
+        return null;
+    }
+
+    const voices =
+        window
+        .speechSynthesis
+        .getVoices();
+
+    if (!voices.length) {
+        return null;
+    }
+
+    const normalized =
+        String(
+            locale
+            || "en-US"
+        )
+        .toLowerCase();
+
+    const primary =
+        normalized
+        .split("-")[0];
+
+    return (
+        voices.find(
+            (voice) =>
+                String(
+                    voice.lang
+                )
+                .toLowerCase()
+                === normalized
+        )
+        || voices.find(
+            (voice) =>
+                String(
+                    voice.lang
+                )
+                .toLowerCase()
+                .startsWith(
+                    primary
+                )
+        )
+        || null
+    );
+}
+
+
+function webSpeechFallback(
+    text,
+    locale,
+    style = "normal"
+) {
+    if (
+        !(
+            "speechSynthesis"
+            in window
+        )
+    ) {
+        return;
+    }
+
+    window
+        .speechSynthesis
+        .cancel();
+
+    const utterance =
+        new SpeechSynthesisUtterance(
+            text
+        );
+
+    utterance.lang =
+        locale
+        || "en-US";
+
+    const voice =
+        selectBrowserVoice(
+            utterance.lang
+        );
+
+    if (voice) {
+        utterance.voice =
+            voice;
+    }
+
+    utterance.rate =
+        style === "critical"
+            ? 0.90
+            : 0.98;
+
+    utterance.pitch =
+        style === "critical"
+            ? 0.96
+            : 1.0;
+
+    utterance.volume =
+        1.0;
+
+    window
+        .speechSynthesis
+        .speak(
+            utterance
+        );
+}
+
+
+function stopCurrentNeuralSpeech() {
+    if (
+        currentSpeechAudio
+    ) {
+        try {
+            currentSpeechAudio.pause();
+            currentSpeechAudio.currentTime = 0;
+        } catch (error) {
+            console.debug(
+                "Audio stop ignored:",
+                error
+            );
+        }
+    }
+
+    currentSpeechAudio =
+        null;
+
+    if (
+        currentSpeechUrl
+    ) {
+        URL.revokeObjectURL(
+            currentSpeechUrl
+        );
+
+        currentSpeechUrl =
+            null;
+    }
+}
+
+
+async function playNaturalSpeech(
+    text,
+    locale,
+    style = "normal"
+) {
+    const effectiveLocale =
+        (
+            locale
+            && locale !== "auto"
+        )
+            ? locale
+            : (
+                operatorLanguage
+                || navigator.language
+                || "en-US"
+            );
+
+    stopCurrentNeuralSpeech();
+
+    try {
+        const response =
+            await fetch(
+                "/api/tts",
+                {
+                    method: "POST",
+
+                    headers: {
+                        "Content-Type":
+                            "application/json",
+                    },
+
+                    body:
+                        JSON.stringify(
+                            {
+                                text:
+                                    text,
+
+                                language:
+                                    effectiveLocale,
+
+                                style:
+                                    style,
+                            }
+                        ),
+                }
+            );
+
+        if (!response.ok) {
+            throw new Error(
+                (
+                    "Neural TTS unavailable: "
+                    + response.status
+                )
+            );
+        }
+
+        const audioBlob =
+            await response.blob();
+
+        currentSpeechUrl =
+            URL.createObjectURL(
+                audioBlob
+            );
+
+        currentSpeechAudio =
+            new Audio(
+                currentSpeechUrl
+            );
+
+        currentSpeechAudio.addEventListener(
+            "ended",
+            () => {
+                stopCurrentNeuralSpeech();
+            },
+            {
+                once: true,
+            }
+        );
+
+        await currentSpeechAudio.play();
+
+        return;
+
+    } catch (error) {
+        console.warn(
+            "ElevenLabs unavailable; using Web Speech fallback.",
+            error
+        );
+
+        stopCurrentNeuralSpeech();
+
+        webSpeechFallback(
+            text,
+            effectiveLocale,
+            style
+        );
+    }
+}
+
+
+function speakAnswer(
+    text,
+    language
+) {
+    if (
+        !voiceRepliesEnabled
+    ) {
+        return;
+    }
+
+    const selected =
+        selectedOperatorLocale();
+
+    const effectiveLocale =
+        selected === "auto"
+            ? (
+                language
+                || operatorLanguage
+                || navigator.language
+                || "en-US"
+            )
+            : selected;
+
+    playNaturalSpeech(
+        text,
+        effectiveLocale,
+        "normal"
+    );
+}
+
+
+// ============================================================
+// CHAT
+// ============================================================
+
+async function sendMachineQuestion(
+    question
+) {
+    question =
+        String(
+            question
+            || ""
+        )
+        .trim();
+
+    if (!question) {
+        return;
+    }
+
+    appendChat(
+        "human",
+        question
+    );
+
+    const pending =
+        appendChat(
+            "machine",
+            "Checking my current condition..."
+        );
+
+    try {
+        const response =
+            await fetch(
+                "/api/chat",
+                {
+                    method: "POST",
+
+                    headers: {
+                        "Content-Type":
+                            "application/json",
+                    },
+
+                    body:
+                        JSON.stringify(
+                            {
+                                asset_id:
+                                    selectedAsset,
+
+                                question:
+                                    question,
+
+                                language:
+                                    selectedOperatorLocale(),
+                            }
+                        ),
+                }
+            );
+
+        const data =
+            await response.json();
+
+        pending
+            .querySelector("p")
+            .textContent =
+                data.answer;
+
+        chatMode.textContent =
+            data.mode;
+
+        if (
+            data.language
+            && selectedOperatorLocale()
+            === "auto"
+        ) {
+            operatorLanguage =
+                data.language;
+        }
+
+        if (
+            data.focus_component
+        ) {
+            focusComponent(
+                data.focus_component
+            );
+        }
+
+        if (
+            data.focus_sensors
+        ) {
+            highlightSensors(
+                data.focus_sensors
+            );
+        }
+
+        focusPanel(
+            data.panel
+        );
+
+        speakAnswer(
+            data.answer,
+            data.language
+        );
+
+    } catch (error) {
+        console.error(error);
+
+        pending
+            .querySelector("p")
+            .textContent =
+                (
+                    "I could not communicate "
+                    + "with the machine backend."
+                );
+    }
+}
+
+
+chatForm.addEventListener(
+    "submit",
+    async (event) => {
+        event.preventDefault();
+
+        const question =
+            chatInput.value.trim();
+
+        chatInput.value =
+            "";
+
+        await sendMachineQuestion(
+            question
+        );
+    }
+);
+
+
+$$("[data-question]").forEach(
+    (button) => {
+        button.addEventListener(
+            "click",
+            async () => {
+                await sendMachineQuestion(
+                    button.dataset.question
+                );
+            }
+        );
+    }
+);
+
+
+function appendChat(
+    role,
+    text
+) {
+    const div =
+        document.createElement(
+            "div"
+        );
+
+    div.className =
+        (
+            "message "
+            + (
+                role === "human"
+                    ? "human-message"
+                    : "machine-message"
+            )
+        );
+
+    div.innerHTML =
+        `
+        <b>
+            ${role.toUpperCase()}
+        </b>
+
+        <p></p>
+        `;
+
+    div
+        .querySelector("p")
+        .textContent =
+            text;
+
+    chatLog.appendChild(
+        div
+    );
+
+    chatLog.scrollTop =
+        chatLog.scrollHeight;
+
+    return div;
+}
+
+
+// ============================================================
+// RECONSTRUCTION MONITOR
+// ============================================================
+
+function renderReconstruction(state) {
+    const reconstruction =
+        state
+        .edge
+        .reconstruction;
+
+    if (!reconstruction) {
+        return;
+    }
+
+    $("#reconstructionError")
+        .textContent =
+            reconstruction.error.toFixed(4);
+
+    $("#reconstructionThreshold")
+        .textContent =
+            reconstruction.threshold.toFixed(4);
+
+    $("#reconstructionMargin")
+        .textContent =
+            reconstruction.margin.toFixed(4);
+
+    $("#reconstructionRatio")
+        .textContent =
+            reconstruction.ratio.toFixed(2)
+            + "×";
+
+    const decision =
+        $("#reconstructionDecision");
+
+    decision.textContent =
+        reconstruction.decision;
+
+    decision.classList.toggle(
+        "anomaly",
+        reconstruction.is_anomaly
+    );
+
+    renderReconstructionChart(
+        reconstruction.history
+        || []
+    );
+
+    renderResiduals(
+        reconstruction.residuals
+        || {}
+    );
+}
+
+
+function renderReconstructionChart(
+    history
+) {
+    const svg =
+        $("#reconstructionChart");
+
+    if (
+        !history
+        || !history.length
+    ) {
+        svg.innerHTML = "";
+        return;
+    }
+
+    const values =
+        history.slice(-70);
+
+    const width = 900;
+    const height = 280;
+    const left = 55;
+    const right = 20;
+    const top = 20;
+    const bottom = 35;
+
+    const plotWidth =
+        width
+        - left
+        - right;
+
+    const plotHeight =
+        height
+        - top
+        - bottom;
+
+    const maximum =
+        Math.max(
+            ...values.map(
+                (item) =>
+                    Math.max(
+                        item.error,
+                        item.threshold
+                    )
+            ),
+            0.1
+        )
+        * 1.20;
+
+    function x(index) {
+        if (
+            values.length === 1
+        ) {
+            return left;
+        }
+
+        return (
+            left
+            + (
+                index
+                / (
+                    values.length
+                    - 1
+                )
+            )
+            * plotWidth
+        );
+    }
+
+    function y(value) {
+        return (
+            top
+            + plotHeight
+            - (
+                value
+                / maximum
+            )
+            * plotHeight
+        );
+    }
+
+    const errorPoints =
+        values.map(
+            (item, index) =>
+                `${x(index)},${y(item.error)}`
+        )
+        .join(" ");
+
+    const thresholdPoints =
+        values.map(
+            (item, index) =>
+                `${x(index)},${y(item.threshold)}`
+        )
+        .join(" ");
+
+    const latest =
+        values[
+            values.length - 1
+        ];
+
+    const latestColour =
+        latest.is_anomaly
+            ? COLORS.critical
+            : COLORS.normal;
+
+    let grid = "";
+
+    for (
+        let level = 0;
+        level <= 4;
+        level++
+    ) {
+        const value =
+            maximum
+            * level
+            / 4;
+
+        const py =
+            y(value);
+
+        grid += `
+            <line
+                x1="${left}"
+                y1="${py}"
+                x2="${width - right}"
+                y2="${py}"
+                class="chart-grid"
+            />
+
+            <text
+                x="${left - 8}"
+                y="${py + 4}"
+                text-anchor="end"
+                class="chart-axis-label"
+            >
+                ${value.toFixed(2)}
+            </text>
+        `;
+    }
+
+    svg.innerHTML = `
+        ${grid}
+
+        <line
+            x1="${left}"
+            y1="${top}"
+            x2="${left}"
+            y2="${height - bottom}"
+            class="chart-axis"
+        />
+
+        <line
+            x1="${left}"
+            y1="${height - bottom}"
+            x2="${width - right}"
+            y2="${height - bottom}"
+            class="chart-axis"
+        />
+
+        <polyline
+            points="${thresholdPoints}"
+            fill="none"
+            stroke="#ffc342"
+            stroke-width="3"
+            stroke-dasharray="9 6"
+        />
+
+        <polyline
+            points="${errorPoints}"
+            fill="none"
+            stroke="#36cffa"
+            stroke-width="4"
+        />
+
+        <circle
+            cx="${x(values.length - 1)}"
+            cy="${y(latest.error)}"
+            r="7"
+            fill="${latestColour}"
+            class="${
+                latest.is_anomaly
+                    ? "critical-chart-point"
+                    : ""
+            }"
+        />
+
+        <text
+            x="${width - 190}"
+            y="32"
+            class="chart-current-value"
+        >
+            Error:
+            ${latest.error.toFixed(4)}
+        </text>
+
+        <text
+            x="${width - 190}"
+            y="53"
+            class="chart-current-value"
+        >
+            Threshold:
+            ${latest.threshold.toFixed(4)}
+        </text>
+    `;
+}
+
+
+function renderResiduals(residuals) {
+    const entries =
+        Object.entries(residuals);
+
+    if (!entries.length) {
+        $("#reconstructionResiduals")
+            .innerHTML =
+                "No reconstruction data.";
+        return;
+    }
+
+    const maximum =
+        Math.max(
+            ...entries.map(
+                ([, value]) => value
+            ),
+            0.001
+        );
+
+    $("#reconstructionResiduals")
+        .innerHTML =
+            entries
+            .sort(
+                (a, b) => b[1] - a[1]
+            )
+            .map(
+                ([signal, value]) => {
+                    const percentage =
+                        Math.min(
+                            100,
+                            value
+                            / maximum
+                            * 100
+                        );
+
+                    return `
+                    <div class="residual-row">
+                        <span>
+                            ${pretty(signal)}
+                        </span>
+
+                        <div class="residual-track">
+                            <i
+                                style="
+                                    width:
+                                    ${percentage}%;
+                                "
+                            ></i>
+                        </div>
+
+                        <b>
+                            ${value.toFixed(4)}
+                        </b>
+                    </div>
+                    `;
+                }
+            )
+            .join("");
+}
+
+
+// ============================================================
+// ONLINE LEARNING
+// ============================================================
+
+function renderLearning(state) {
+    const online =
+        state.online_learning;
+
+    $("#modelVersion")
+        .textContent =
+            `Model ${online.model_version}`;
+
+    $("#onlinePhase")
+        .textContent =
+            online.phase.replaceAll(
+                "_",
+                " "
+            );
+
+    $("#onlineProgress")
+        .style.width =
+            `${online.progress}%`;
+
+    $("#driftValue")
+        .textContent =
+            `drift ${online.drift_score}`;
+
+    $("#validationMetrics")
+        .textContent =
+            online
+            .validation_metrics
+            .auc
+                ? (
+                    `AUC `
+                    + `${online.validation_metrics.auc}`
+                    + ` · F1 `
+                    + `${online.validation_metrics.f1}`
+                )
+                : "Waiting";
+
+    $("#deploymentState")
+        .textContent =
+            online.phase === "deployment"
+                ? "Deploying"
+                : "Monitoring";
+
+    const mapping = {
+        monitoring: "data",
+        drift_detected: "data",
+        candidate_update: "candidate",
+        validation: "validation",
+        deployment: "deployment",
+    };
+
+    $$("[data-learn]").forEach(
+        (node) => {
+            node.classList.toggle(
+                "active",
+                node.dataset.learn
+                    === mapping[
+                        online.phase
+                    ]
+            );
+        }
+    );
+
+    renderOnlineResult(
+        online
+    );
+}
+
+
+function metricComparison(
+    label,
+    before,
+    after,
+    decimals = 3,
+    suffix = ""
+) {
+    return `
+    <div class="comparison-row">
+        <span>
+            ${label}
+        </span>
+
+        <b>
+            ${Number(before).toFixed(decimals)}
+            ${suffix}
+        </b>
+
+        <span class="metric-arrow">
+            →
+        </span>
+
+        <strong>
+            ${Number(after).toFixed(decimals)}
+            ${suffix}
+        </strong>
+    </div>
+    `;
+}
+
+
+function renderOnlineResult(online) {
+    const result =
+        online.last_result;
+
+    if (
+        !result
+        || !result.before
+        || !result.after
+    ) {
+        $("#onlineResult")
+            .innerHTML =
+                `
+                <div class="waiting-result">
+                    Waiting for a completed
+                    online adaptation cycle.
+                </div>
+                `;
+        return;
+    }
+
+    const before =
+        result.before;
+
+    const after =
+        result.after;
+
+    $("#onlineResult")
+        .innerHTML = `
+        <div class="model-comparison">
+            <div>
+                <span>
+                    Previous model
+                </span>
+
+                <strong>
+                    ${before.model_version}
+                </strong>
+            </div>
+
+            <div class="comparison-arrow">
+                →
+            </div>
+
+            <div>
+                <span>
+                    Candidate
+                </span>
+
+                <strong>
+                    ${after.model_version}
+                </strong>
+            </div>
+        </div>
+
+        ${metricComparison(
+            "AUC",
+            before.auc,
+            after.auc,
+            3
+        )}
+
+        ${metricComparison(
+            "F1",
+            before.f1,
+            after.f1,
+            3
+        )}
+
+        ${metricComparison(
+            "False alarm rate",
+            before.false_alarm_rate,
+            after.false_alarm_rate,
+            3
+        )}
+
+        ${metricComparison(
+            "Reconstruction error",
+            before.reconstruction_error,
+            after.reconstruction_error,
+            4
+        )}
+
+        ${metricComparison(
+            "Threshold",
+            before.threshold,
+            after.threshold,
+            4
+        )}
+
+        ${metricComparison(
+            "Detection delay",
+            before.detection_delay_s,
+            after.detection_delay_s,
+            1,
+            " s"
+        )}
+
+        <div
+            class="
+                model-decision
+                ${
+                    result.accepted
+                        ? "accepted"
+                        : "rejected"
+                }
+            "
+        >
+            ${
+                result.accepted
+                    ? "✓ VALIDATED · DEPLOYED TO EDGE"
+                    : "✕ REJECTED · PREVIOUS MODEL RETAINED"
+            }
+        </div>
+    `;
+}
+
+
+// ============================================================
+// TRANSFER LEARNING
+// ============================================================
+
+function renderTransfer(state) {
+    const transfer =
+        state.transfer_learning;
+
+    const ids = [
+        "M-01",
+        "M-02",
+        "M-03",
+        "M-04",
+    ];
+
+    $("#transferAssets")
+        .innerHTML =
+            ids.map(
+                (assetId) => `
+                <div
+                    class="
+                        transfer-asset
+                        ${
+                            transfer.source === assetId
+                                ? "source"
+                                : ""
+                        }
+                        ${
+                            transfer.target === assetId
+                                ? "target"
+                                : ""
+                        }
+                    "
+                >
+                    <b>
+                        ${assetId}
+                    </b>
+
+                    <small>
+                        ${
+                            transfer.source === assetId
+                                ? "SOURCE"
+                                : (
+                                    transfer.target === assetId
+                                        ? "TARGET"
+                                        : "available"
+                                )
+                        }
+                    </small>
+                </div>
+                `
+            )
+            .join("");
+
+    $("#transferProgress")
+        .style.width =
+            `${transfer.progress || 0}%`;
+
+    $("#transferStatus")
+        .textContent =
+            transfer.phase === "idle"
+                ? "Idle"
+                : (
+                    transfer.phase.replaceAll(
+                        "_",
+                        " "
+                    )
+                    + " · "
+                    + transfer.progress
+                    + "%"
+                );
+
+    renderTransferResult(
+        transfer
+    );
+}
+
+
+function renderTransferResult(transfer) {
+    const metrics =
+        transfer.metrics || {};
+
+    if (!metrics.auc_after) {
+        $("#transferResult")
+            .innerHTML =
+                `
+                <div class="waiting-result">
+                    Run a transfer-learning
+                    experiment to see the
+                    validation results.
+                </div>
+                `;
+        return;
+    }
+
+    $("#transferResult")
+        .innerHTML = `
+        <div class="transfer-result-head">
+            <strong>
+                ${transfer.source}
+            </strong>
+
+            <span>
+                →
+            </span>
+
+            <strong>
+                ${transfer.target}
+            </strong>
+        </div>
+
+        ${metricComparison(
+            "AUC",
+            metrics.auc_before,
+            metrics.auc_after,
+            3
+        )}
+
+        ${metricComparison(
+            "F1",
+            metrics.f1_before,
+            metrics.f1_after,
+            3
+        )}
+
+        ${metricComparison(
+            "False alarm rate",
+            metrics.false_alarm_rate_before,
+            metrics.false_alarm_rate_after,
+            3
+        )}
+
+        ${metricComparison(
+            "Reconstruction error",
+            metrics.reconstruction_error_before,
+            metrics.reconstruction_error_after,
+            4
+        )}
+
+        ${metricComparison(
+            "Threshold",
+            metrics.threshold_before,
+            metrics.threshold_after,
+            4
+        )}
+
+        <div class="transfer-gain">
+            Performance gain
+
+            <strong>
+                ${
+                    metrics.auc_gain_pp > 0
+                        ? "+"
+                        : ""
+                }
+                ${metrics.auc_gain_pp}
+                pp AUC
+            </strong>
+        </div>
+
+        <div class="negative-transfer">
+            Negative transfer
+
+            <strong>
+                ${
+                    metrics.negative_transfer
+                        ? "YES ⚠"
+                        : "NO ✓"
+                }
+            </strong>
+        </div>
+
+        <div
+            class="
+                model-decision
+                ${
+                    metrics.decision === "ACCEPTED"
+                        ? "accepted"
+                        : "rejected"
+                }
+            "
+        >
+            ${metrics.decision}
+        </div>
+    `;
+}
+
+
+$("#transferButton").addEventListener(
+    "click",
+    async () => {
+        const source =
+            $("#transferSource").value;
+
+        const target =
+            $("#transferTarget").value;
+
+        const response =
+            await fetch(
+                "/api/transfer",
+                {
+                    method: "POST",
+
+                    headers: {
+                        "Content-Type":
+                            "application/json",
+                    },
+
+                    body:
+                        JSON.stringify(
+                            {
+                                source_asset:
+                                    source,
+
+                                target_asset:
+                                    target,
+                            }
+                        ),
+                }
+            );
+
+        const data =
+            await response.json();
+
+        if (!response.ok) {
+            console.log(
+                data.detail
+                || "Transfer failed."
+            );
+        }
+    }
+);
+
+
+// ============================================================
+// SCENARIOS
+// ============================================================
+
+$$("[data-scenario]").forEach(
+    (button) => {
+        button.addEventListener(
+            "click",
+            async () => {
+                await fetch(
+                    "/api/inject",
+                    {
+                        method: "POST",
+
+                        headers: {
+                            "Content-Type":
+                                "application/json",
+                        },
+
+                        body:
+                            JSON.stringify(
+                                {
+                                    asset_id:
+                                        selectedAsset,
+
+                                    scenario:
+                                        button.dataset.scenario,
+                                }
+                            ),
+                    }
+                );
+            }
+        );
+    }
+);
+
+
+// ============================================================
+// PANEL FOCUS
+// ============================================================
+
+function focusPanel(panel) {
+    const mapping = {
+        digital_twin:
+            "#digitalTwinPanel",
+
+        sensors:
+            "#sensorPanel",
+
+        alarms:
+            "#alarmPanel",
+
+        learning:
+            "#learningPanel",
+
+        general:
+            "#chatPanel",
+    };
+
+    const element =
+        $(
+            mapping[panel]
+            || "#chatPanel"
+        );
+
+    if (!element) {
+        return;
+    }
+
+    element.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+    });
+
+    element.classList.add(
+        "panel-focused"
+    );
+
+    setTimeout(
+        () => {
+            element.classList.remove(
+                "panel-focused"
+            );
+        },
+        1500
+    );
+}
+
+
+// ============================================================
+// HELPERS
+// ============================================================
+
+function twinColour(state) {
+    state =
+        String(
+            state || ""
+        )
+        .toLowerCase();
+
+    if (
+        state === "critical"
+    ) {
+        return COLORS.critical;
+    }
+
+    if (
+        state === "degraded"
+    ) {
+        return COLORS.degraded;
+    }
+
+    if (
+        state === "warning"
+        || state === "watch"
+    ) {
+        return COLORS.warning;
+    }
+
+    return COLORS.normal;
+}
+
+
+function pretty(value) {
+    if (!value) {
+        return "—";
+    }
+
+    return value
+        .replaceAll(
+            "_",
+            " "
+        )
+        .replace(
+            /\b\w/g,
+            (letter) =>
+                letter.toUpperCase()
+        );
+}
+
+
+// ============================================================
+// START
+// ============================================================
+
+syncOperatorLanguageFromSelector();
+
+loadAssets()
+    .then(
+        connectWebSocket
+    );

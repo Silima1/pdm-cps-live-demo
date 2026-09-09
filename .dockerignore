@@ -1,0 +1,13 @@
+# .dockerignore
+
+.venv
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.git
+.gitignore
+.env
+data/*.db
+.vscode
+.idea
