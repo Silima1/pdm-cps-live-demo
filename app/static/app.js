@@ -27,6 +27,7 @@ const COLORS = {
 };
 
 const machineSvg = $("#machineSvg");
+const twinMachineImage = $("#twinMachineImage");
 const componentCards = $("#componentCards");
 const sensorRows = $("#sensorRows");
 const sensorNetwork = $("#sensorNetwork");
@@ -960,120 +961,537 @@ function compressorTwin(state) {
 }
 
 
-function renderDigitalTwin(state) {
-    let machineMarkup = "";
+const REALISTIC_TWIN_ASSETS = {
+    "M-01": "/static/twins/pump.png",
+    "M-02": "/static/twins/motor.png",
+    "M-03": "/static/twins/gearbox.png",
+    "M-04": "/static/twins/compressor.png",
+};
 
-    if (state.equipment.type === "pump") {
-        machineMarkup = pumpTwin(state);
-    } else if (state.equipment.type === "motor") {
-        machineMarkup = motorTwin(state);
-    } else if (state.equipment.type === "gearbox") {
-        machineMarkup = gearboxTwin(state);
-    } else {
-        machineMarkup = compressorTwin(state);
+
+const REALISTIC_TWIN_HOTSPOTS = {
+    "M-01": {
+        motor: [265, 370],
+        bearing: [470, 382],
+        seal: [592, 382],
+        impeller: [790, 392],
+        cooling: [260, 575],
+    },
+
+    "M-02": {
+        stator: [430, 380],
+        rotor: [570, 405],
+        bearing: [675, 410],
+        inverter: [505, 120],
+        cooling: [835, 395],
+    },
+
+    "M-03": {
+        input_shaft: [145, 445],
+        gears: [555, 365],
+        bearing: [350, 430],
+        lubrication: [520, 620],
+        output_shaft: [870, 430],
+    },
+
+    "M-04": {
+        motor: [250, 315],
+        bearing: [430, 335],
+        compression_stage: [655, 315],
+        cooling: [160, 575],
+        air_circuit: [665, 585],
+    },
+};
+
+
+function statusColour(
+    state,
+    componentId
+) {
+    const status =
+        componentClass(
+            state,
+            componentId
+        );
+
+    if (status === "critical") {
+        return "#ff4d5f";
     }
 
-    machineSvg.innerHTML = `
-        <defs>
-            <linearGradient id="metalBodyGradient" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stop-color="#8fb9ca"/>
-                <stop offset="18%" stop-color="#294b5e"/>
-                <stop offset="46%" stop-color="#102839"/>
-                <stop offset="68%" stop-color="#4c8099"/>
-                <stop offset="100%" stop-color="#10202d"/>
-            </linearGradient>
+    if (status === "degraded") {
+        return "#ff8a24";
+    }
 
-            <linearGradient id="steelGradient" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stop-color="#d8f5ff"/>
-                <stop offset="22%" stop-color="#567f91"/>
-                <stop offset="50%" stop-color="#effcff"/>
-                <stop offset="73%" stop-color="#648b9c"/>
-                <stop offset="100%" stop-color="#d8f5ff"/>
-            </linearGradient>
+    if (status === "warning") {
+        return "#ffc342";
+    }
 
-            <radialGradient id="holoSurfaceGradient" cx="50%" cy="45%" r="70%">
-                <stop offset="0%" stop-color="#1a5670" stop-opacity=".95"/>
-                <stop offset="58%" stop-color="#082b42" stop-opacity=".82"/>
-                <stop offset="100%" stop-color="#03111d" stop-opacity=".92"/>
-            </radialGradient>
+    return "#45d38b";
+}
 
-            <filter id="cyanGlow" x="-80%" y="-80%" width="260%" height="260%">
-                <feGaussianBlur stdDeviation="5" result="blur"/>
-                <feMerge>
-                    <feMergeNode in="blur"/>
-                    <feMergeNode in="SourceGraphic"/>
-                </feMerge>
-            </filter>
 
-            <filter id="softMachineShadow" x="-40%" y="-40%" width="180%" height="180%">
-                <feDropShadow dx="0" dy="12" stdDeviation="10"
-                              flood-color="#000000" flood-opacity=".58"/>
-            </filter>
+function realisticHotspot(
+    state,
+    componentId,
+    x,
+    y,
+    radius = 13
+) {
+    const status =
+        componentClass(
+            state,
+            componentId
+        );
 
-            <filter id="hotGlow" x="-100%" y="-100%" width="300%" height="300%">
-                <feGaussianBlur stdDeviation="8" result="blur"/>
-                <feMerge>
-                    <feMergeNode in="blur"/>
-                    <feMergeNode in="SourceGraphic"/>
-                </feMerge>
-            </filter>
+    const colour =
+        statusColour(
+            state,
+            componentId
+        );
 
-            <pattern id="microGrid" width="18" height="18" patternUnits="userSpaceOnUse">
-                <path d="M18 0H0V18" fill="none" stroke="#35cfff" stroke-width=".55" opacity=".17"/>
-            </pattern>
-        </defs>
+    const focused =
+        componentId
+        === focusedComponent;
 
-        <ellipse cx="450" cy="433" rx="365" ry="50" class="machine-ground-shadow"/>
-        <rect x="45" y="85" width="810" height="350" rx="42" fill="url(#microGrid)" opacity=".18"/>
+    return `
+    <g
+        data-component="${componentId}"
+        class="
+            real-component-hotspot
+            ${status}
+            ${focused ? "focused-component" : ""}
+        "
+        transform="translate(${x} ${y})"
+        style="--hotspot-colour:${colour};"
+    >
+        <circle
+            r="${radius + 15}"
+            class="real-hotspot-wave"
+        />
 
-        <g class="machine-hologram-frame">
-            <path d="M80 120H190 M80 120V205" />
-            <path d="M820 120H710 M820 120V205" />
-            <path d="M80 410H190 M80 410V325" />
-            <path d="M820 410H710 M820 410V325" />
+        <circle
+            r="${radius + 6}"
+            class="real-hotspot-ring"
+        />
+
+        <circle
+            r="${radius}"
+            class="real-hotspot-core"
+        />
+
+        <circle
+            r="3.5"
+            class="real-hotspot-center"
+        />
+    </g>
+    `;
+}
+
+
+function pumpOperatingOverlay(
+    state
+) {
+    return `
+        <g class="real-shaft-energy">
+            <path d="M310 390 C430 370 565 390 735 392"/>
         </g>
 
-        <g class="machine-assembly-root" filter="url(#softMachineShadow)">
-            ${machineMarkup}
+        <g
+            class="real-spin impeller-real-spin"
+            transform="translate(790 392)"
+        >
+            <circle r="73" class="motion-ring"/>
+            <path d="M0 -64 C26 -52 45 -24 50 0"/>
+            <path d="M64 0 C52 26 24 45 0 50"/>
+            <path d="M0 64 C-26 52 -45 24 -50 0"/>
+            <path d="M-64 0 C-52 -26 -24 -45 0 -50"/>
         </g>
 
-        <g class="twin-energy-stream" aria-hidden="true">
-            <path d="M120 252 C250 205 380 295 510 245 S730 215 820 252" />
-            <circle r="5"><animateMotion dur="2.4s" repeatCount="indefinite"
-                path="M120 252 C250 205 380 295 510 245 S730 215 820 252"/></circle>
-            <circle r="4"><animateMotion dur="2.4s" begin=".8s" repeatCount="indefinite"
-                path="M120 252 C250 205 380 295 510 245 S730 215 820 252"/></circle>
-            <circle r="3"><animateMotion dur="2.4s" begin="1.6s" repeatCount="indefinite"
-                path="M120 252 C250 205 380 295 510 245 S730 215 820 252"/></circle>
+        <g class="real-fluid-path">
+            <path
+                id="pumpOutletFlow"
+                d="M780 392 C845 390 900 390 988 390"
+            />
+            <path
+                id="pumpInletFlow"
+                d="M785 330 C790 265 790 190 790 95"
+            />
+
+            <circle r="6">
+                <animateMotion
+                    dur="1.45s"
+                    repeatCount="indefinite"
+                    path="M780 392 C845 390 900 390 988 390"/>
+            </circle>
+
+            <circle r="4">
+                <animateMotion
+                    dur="1.45s"
+                    begin=".48s"
+                    repeatCount="indefinite"
+                    path="M780 392 C845 390 900 390 988 390"/>
+            </circle>
+
+            <circle r="5">
+                <animateMotion
+                    dur="1.65s"
+                    repeatCount="indefinite"
+                    path="M785 330 C790 265 790 190 790 95"/>
+            </circle>
+        </g>
+
+        <g class="bearing-vibration" transform="translate(470 382)">
+            <circle r="33"/>
+            <circle r="47"/>
         </g>
     `;
+}
 
-    machineSvg.querySelectorAll("[data-component]").forEach(
-        (element) => {
-            const componentId =
-                element.dataset.component;
 
-            if (
-                componentId
-                === focusedComponent
-            ) {
-                element.classList.add(
-                    "focused-component"
-                );
-            }
+function motorOperatingOverlay(
+    state
+) {
+    return `
+        <g class="real-shaft-energy">
+            <path d="M100 405 C310 405 535 405 760 405"/>
+        </g>
 
-            element.addEventListener(
-                "click",
-                () => {
-                    focusComponent(
-                        componentId
-                    );
-                }
-            );
-        }
+        <g
+            class="real-spin motor-rotor-spin"
+            transform="translate(570 405)"
+        >
+            <circle r="106" class="motion-ring"/>
+            <circle r="78" class="motion-ring secondary"/>
+            <path d="M0 -92 L15 -65 M92 0 L65 15 M0 92 L-15 65 M-92 0 L-65 -15"/>
+        </g>
+
+        <g
+            class="real-spin fan-real-spin"
+            transform="translate(835 395)"
+        >
+            <circle r="72" class="motion-ring"/>
+            <path d="M0 -60 C22 -55 40 -34 43 -10"/>
+            <path d="M60 0 C55 22 34 40 10 43"/>
+            <path d="M0 60 C-22 55 -40 34 -43 10"/>
+            <path d="M-60 0 C-55 -22 -34 -40 -10 -43"/>
+        </g>
+
+        <g class="electrical-pulse-path">
+            <path d="M490 125 C500 215 535 280 570 330"/>
+            <circle r="5">
+                <animateMotion
+                    dur="1.25s"
+                    repeatCount="indefinite"
+                    path="M490 125 C500 215 535 280 570 330"/>
+            </circle>
+        </g>
+    `;
+}
+
+
+function gearboxOperatingOverlay(
+    state
+) {
+    return `
+        <g class="real-shaft-energy">
+            <path d="M60 445 C260 440 720 430 950 430"/>
+        </g>
+
+        <g
+            class="real-spin gear-real-spin-a"
+            transform="translate(545 350)"
+        >
+            <circle r="100" class="gear-motion-ring"/>
+            ${Array.from(
+                {length: 12},
+                (_, index) => `
+                    <line
+                        x1="0"
+                        y1="-91"
+                        x2="0"
+                        y2="-108"
+                        transform="rotate(${index * 30})"/>
+                `
+            ).join("")}
+        </g>
+
+        <g
+            class="real-spin reverse-spin gear-real-spin-b"
+            transform="translate(650 470)"
+        >
+            <circle r="67" class="gear-motion-ring"/>
+            ${Array.from(
+                {length: 10},
+                (_, index) => `
+                    <line
+                        x1="0"
+                        y1="-60"
+                        x2="0"
+                        y2="-75"
+                        transform="rotate(${index * 36})"/>
+                `
+            ).join("")}
+        </g>
+
+        <g class="lubrication-flow">
+            <path d="M455 620 C485 555 525 510 560 470"/>
+            <circle r="5">
+                <animateMotion
+                    dur="1.8s"
+                    repeatCount="indefinite"
+                    path="M455 620 C485 555 525 510 560 470"/>
+            </circle>
+        </g>
+    `;
+}
+
+
+function compressorOperatingOverlay(
+    state
+) {
+    return `
+        <g
+            class="real-spin compressor-pulley-spin"
+            transform="translate(445 340)"
+        >
+            <circle r="70" class="motion-ring"/>
+            <circle r="44" class="motion-ring secondary"/>
+        </g>
+
+        <g class="compressor-belt-motion">
+            <path d="M390 310 C465 240 555 230 615 292"/>
+            <path d="M390 365 C465 430 555 430 615 355"/>
+        </g>
+
+        <g class="piston-operation">
+            <line x1="615" y1="345" x2="650" y2="250"/>
+            <line x1="675" y1="350" x2="735" y2="260"/>
+            <circle cx="650" cy="250" r="22"/>
+            <circle cx="735" cy="260" r="22"/>
+        </g>
+
+        <g class="compressed-air-flow">
+            <path d="M350 585 C470 550 590 590 835 575"/>
+            <circle r="6">
+                <animateMotion
+                    dur="1.25s"
+                    repeatCount="indefinite"
+                    path="M350 585 C470 550 590 590 835 575"/>
+            </circle>
+            <circle r="4">
+                <animateMotion
+                    dur="1.25s"
+                    begin=".42s"
+                    repeatCount="indefinite"
+                    path="M350 585 C470 550 590 590 835 575"/>
+            </circle>
+        </g>
+    `;
+}
+
+
+function realisticOperatingOverlay(
+    state
+) {
+    if (state.asset_id === "M-01") {
+        return pumpOperatingOverlay(
+            state
+        );
+    }
+
+    if (state.asset_id === "M-02") {
+        return motorOperatingOverlay(
+            state
+        );
+    }
+
+    if (state.asset_id === "M-03") {
+        return gearboxOperatingOverlay(
+            state
+        );
+    }
+
+    return compressorOperatingOverlay(
+        state
     );
 }
 
+
+function renderDigitalTwin(
+    state
+) {
+    const imageSource =
+        REALISTIC_TWIN_ASSETS[
+            state.asset_id
+        ];
+
+    if (
+        twinMachineImage
+        && imageSource
+    ) {
+        if (
+            !twinMachineImage.src.endsWith(
+                imageSource
+            )
+        ) {
+            twinMachineImage.src =
+                imageSource;
+        }
+
+        twinMachineImage.alt =
+            (
+                `${state.equipment.name} `
+                + `realistic Digital Twin`
+            );
+
+        twinMachineImage.dataset.state =
+            String(
+                state.digital_twin.state
+                || "normal"
+            )
+            .toLowerCase();
+    }
+
+    const hotspots =
+        REALISTIC_TWIN_HOTSPOTS[
+            state.asset_id
+        ] || {};
+
+    const hotspotMarkup =
+        Object.entries(
+            hotspots
+        )
+        .map(
+            (
+                [
+                    componentId,
+                    [x, y],
+                ]
+            ) =>
+                realisticHotspot(
+                    state,
+                    componentId,
+                    x,
+                    y
+                )
+        )
+        .join("");
+
+    machineSvg.innerHTML = `
+        <defs>
+            <filter
+                id="realCyanGlow"
+                x="-100%"
+                y="-100%"
+                width="300%"
+                height="300%"
+            >
+                <feGaussianBlur
+                    stdDeviation="5"
+                    result="blur"/>
+                <feMerge>
+                    <feMergeNode in="blur"/>
+                    <feMergeNode in="SourceGraphic"/>
+                </feMerge>
+            </filter>
+
+            <filter
+                id="realStatusGlow"
+                x="-120%"
+                y="-120%"
+                width="340%"
+                height="340%"
+            >
+                <feGaussianBlur
+                    stdDeviation="7"
+                    result="blur"/>
+                <feMerge>
+                    <feMergeNode in="blur"/>
+                    <feMergeNode in="SourceGraphic"/>
+                </feMerge>
+            </filter>
+
+            <linearGradient
+                id="shaftEnergy"
+                x1="0"
+                y1="0"
+                x2="1"
+                y2="0"
+            >
+                <stop
+                    offset="0%"
+                    stop-color="#36cffa"
+                    stop-opacity="0"/>
+                <stop
+                    offset="50%"
+                    stop-color="#c7f7ff"
+                    stop-opacity=".95"/>
+                <stop
+                    offset="100%"
+                    stop-color="#36cffa"
+                    stop-opacity="0"/>
+            </linearGradient>
+        </defs>
+
+        <g class="real-machine-motion-layer">
+            ${realisticOperatingOverlay(state)}
+        </g>
+
+        <g class="real-machine-hotspots">
+            ${hotspotMarkup}
+        </g>
+    `;
+
+    const speedSensor =
+        getFirstOnlineSensorBySignal(
+            state,
+            "speed"
+        );
+
+    const rpm =
+        speedSensor
+            ? Math.max(
+                200,
+                Number(
+                    speedSensor.value
+                )
+            )
+            : 1200;
+
+    const spinDuration =
+        Math.max(
+            0.65,
+            Math.min(
+                2.8,
+                1600 / rpm
+            )
+        );
+
+    machineSvg.style.setProperty(
+        "--real-spin-duration",
+        `${spinDuration.toFixed(2)}s`
+    );
+
+    machineSvg
+        .querySelectorAll(
+            "[data-component]"
+        )
+        .forEach(
+            (element) => {
+                const componentId =
+                    element.dataset.component;
+
+                element.addEventListener(
+                    "click",
+                    () => {
+                        focusComponent(
+                            componentId
+                        );
+                    }
+                );
+            }
+        );
+}
 
 
 // ============================================================
@@ -1082,35 +1500,35 @@ function renderDigitalTwin(state) {
 
 const TWIN_CALLOUT_POSITIONS = {
     "M-01": {
-        motor: {left: 3, top: 15},
-        bearing: {left: 36, top: 7},
-        impeller: {left: 50, top: 70},
-        seal: {left: 72, top: 67},
-        cooling: {left: 6, top: 70},
+        motor: {left: 3, top: 19},
+        bearing: {left: 34, top: 8},
+        seal: {left: 60, top: 12},
+        impeller: {left: 66, top: 66},
+        cooling: {left: 4, top: 69},
     },
 
     "M-02": {
-        stator: {left: 6, top: 12},
-        rotor: {left: 35, top: 68},
-        bearing: {left: 67, top: 18},
-        inverter: {left: 75, top: 55},
-        cooling: {left: 4, top: 68},
+        stator: {left: 4, top: 15},
+        rotor: {left: 34, top: 67},
+        bearing: {left: 62, top: 62},
+        inverter: {left: 60, top: 8},
+        cooling: {left: 76, top: 34},
     },
 
     "M-03": {
-        input_shaft: {left: 2, top: 18},
-        gears: {left: 32, top: 7},
-        bearing: {left: 67, top: 13},
-        lubrication: {left: 34, top: 72},
-        output_shaft: {left: 75, top: 66},
+        input_shaft: {left: 2, top: 20},
+        gears: {left: 30, top: 7},
+        bearing: {left: 5, top: 63},
+        lubrication: {left: 36, top: 71},
+        output_shaft: {left: 72, top: 58},
     },
 
     "M-04": {
         motor: {left: 3, top: 16},
-        bearing: {left: 27, top: 7},
-        compression_stage: {left: 48, top: 8},
-        cooling: {left: 7, top: 70},
-        air_circuit: {left: 75, top: 66},
+        bearing: {left: 31, top: 9},
+        compression_stage: {left: 58, top: 9},
+        cooling: {left: 4, top: 69},
+        air_circuit: {left: 70, top: 65},
     },
 };
 

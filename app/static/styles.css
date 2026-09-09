@@ -2256,3 +2256,432 @@ button {
         grid-column: auto;
     }
 }
+
+
+/* ============================================================
+   V6.8 REALISTIC DYNAMIC DIGITAL TWIN
+   The machine render is the principal visual object.
+   ============================================================ */
+
+.industrial-photo-backdrop {
+    display: none !important;
+}
+
+.realistic-twin-stage {
+    min-height: 650px;
+    background:
+        radial-gradient(
+            circle at 50% 45%,
+            rgba(19, 103, 145, .16),
+            transparent 43%
+        ),
+        linear-gradient(
+            180deg,
+            #041522,
+            #01070c 88%
+        );
+}
+
+.real-twin-machine-frame {
+    position: absolute;
+    z-index: 1;
+    inset: 22px 14px 48px;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    border-radius: 9px;
+}
+
+.real-twin-machine-image {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    object-position: center;
+    user-select: none;
+    pointer-events: none;
+    filter:
+        saturate(1.08)
+        contrast(1.06)
+        brightness(.95)
+        drop-shadow(
+            0 18px 24px
+            rgba(0, 0, 0, .52)
+        );
+    transition:
+        filter .35s ease,
+        opacity .35s ease;
+}
+
+.real-twin-machine-image[data-state="warning"] {
+    filter:
+        saturate(1.10)
+        contrast(1.07)
+        brightness(.97)
+        drop-shadow(
+            0 0 14px
+            rgba(255, 195, 66, .18)
+        );
+}
+
+.real-twin-machine-image[data-state="degraded"] {
+    filter:
+        saturate(1.13)
+        contrast(1.08)
+        brightness(.96)
+        drop-shadow(
+            0 0 18px
+            rgba(255, 138, 36, .22)
+        );
+}
+
+.real-twin-machine-image[data-state="critical"] {
+    filter:
+        saturate(1.18)
+        contrast(1.10)
+        brightness(.94)
+        drop-shadow(
+            0 0 24px
+            rgba(255, 77, 95, .32)
+        );
+    animation:
+        realMachineCriticalPulse
+        1.2s ease-in-out infinite;
+}
+
+.real-twin-overlay {
+    position: absolute !important;
+    z-index: 3 !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    pointer-events: none;
+    overflow: visible;
+    filter:
+        drop-shadow(
+            0 0 6px
+            rgba(54, 207, 250, .18)
+        );
+}
+
+.real-twin-overlay [data-component] {
+    pointer-events: all;
+    cursor: pointer;
+}
+
+.twin-callouts {
+    z-index: 7 !important;
+}
+
+.twin-visual-mode {
+    position: absolute;
+    z-index: 8;
+    top: 12px;
+    left: 13px;
+    padding: 5px 8px;
+    border: 1px solid rgba(54, 207, 250, .42);
+    border-radius: 999px;
+    color: #8de6ff;
+    background: rgba(2, 18, 29, .78);
+    font-size: 8px;
+    font-weight: 900;
+    letter-spacing: .09em;
+    backdrop-filter: blur(7px);
+}
+
+.real-component-hotspot {
+    color: var(--hotspot-colour);
+    transform-box: fill-box;
+    transform-origin: center;
+}
+
+.real-hotspot-wave {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    opacity: .18;
+    animation:
+        realisticHotspotWave
+        1.75s ease-out infinite;
+}
+
+.real-hotspot-ring {
+    fill: rgba(3, 14, 23, .16);
+    stroke: currentColor;
+    stroke-width: 2.8;
+    opacity: .84;
+    filter: url(#realStatusGlow);
+}
+
+.real-hotspot-core {
+    fill: rgba(3, 17, 27, .42);
+    stroke: currentColor;
+    stroke-width: 2;
+}
+
+.real-hotspot-center {
+    fill: currentColor;
+    filter: url(#realStatusGlow);
+}
+
+.real-component-hotspot.warning .real-hotspot-wave,
+.real-component-hotspot.degraded .real-hotspot-wave,
+.real-component-hotspot.critical .real-hotspot-wave {
+    opacity: .45;
+    animation-duration: 1.15s;
+}
+
+.real-component-hotspot.critical {
+    animation:
+        realCriticalHotspot
+        .8s ease-in-out infinite;
+}
+
+.real-component-hotspot.focused-component {
+    filter:
+        drop-shadow(
+            0 0 18px
+            var(--hotspot-colour)
+        );
+}
+
+.real-component-hotspot.focused-component
+.real-hotspot-ring {
+    stroke-width: 5;
+}
+
+/* Real-machine operating motion */
+
+.real-shaft-energy path {
+    fill: none;
+    stroke: url(#shaftEnergy);
+    stroke-width: 7;
+    stroke-linecap: round;
+    stroke-dasharray: 13 15;
+    filter: url(#realCyanGlow);
+    animation:
+        shaftEnergyTravel
+        1.05s linear infinite;
+}
+
+.real-spin {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation:
+        realRotation
+        var(--real-spin-duration, 1.35s)
+        linear infinite;
+    color: #56dcff;
+    filter: url(#realCyanGlow);
+}
+
+.real-spin.reverse-spin {
+    animation-direction: reverse;
+}
+
+.real-spin path,
+.real-spin line {
+    fill: none;
+    stroke: #73e5ff;
+    stroke-width: 4;
+    stroke-linecap: round;
+    opacity: .64;
+}
+
+.motion-ring,
+.gear-motion-ring {
+    fill: none;
+    stroke: #4fddff;
+    stroke-width: 3;
+    stroke-dasharray: 14 11;
+    opacity: .58;
+}
+
+.motion-ring.secondary {
+    stroke-width: 2;
+    stroke-dasharray: 7 10;
+    opacity: .32;
+}
+
+.real-fluid-path path,
+.electrical-pulse-path path,
+.lubrication-flow path,
+.compressed-air-flow path {
+    fill: none;
+    stroke: rgba(57, 215, 255, .48);
+    stroke-width: 7;
+    stroke-linecap: round;
+    stroke-dasharray: 12 14;
+    filter: url(#realCyanGlow);
+    animation:
+        realFlowDash
+        1.15s linear infinite;
+}
+
+.real-fluid-path circle,
+.electrical-pulse-path circle,
+.lubrication-flow circle,
+.compressed-air-flow circle {
+    fill: #d4faff;
+    filter: url(#realCyanGlow);
+}
+
+.bearing-vibration circle {
+    fill: none;
+    stroke: #56dfff;
+    stroke-width: 2;
+    opacity: .25;
+    animation:
+        bearingVibrationPulse
+        .82s ease-out infinite;
+}
+
+.bearing-vibration circle:nth-child(2) {
+    animation-delay: .28s;
+}
+
+.gear-real-spin-a line,
+.gear-real-spin-b line {
+    stroke: #76e5ff;
+    stroke-width: 5;
+}
+
+.compressor-belt-motion path {
+    fill: none;
+    stroke: rgba(87, 222, 255, .62);
+    stroke-width: 5;
+    stroke-dasharray: 12 9;
+    filter: url(#realCyanGlow);
+    animation:
+        compressorBeltTravel
+        .72s linear infinite;
+}
+
+.piston-operation line {
+    stroke: rgba(135, 235, 255, .72);
+    stroke-width: 8;
+    stroke-linecap: round;
+    filter: url(#realCyanGlow);
+    animation:
+        pistonStroke
+        .72s ease-in-out infinite alternate;
+}
+
+.piston-operation line:nth-child(2) {
+    animation-delay: -.36s;
+}
+
+.piston-operation circle {
+    fill: rgba(62, 207, 250, .13);
+    stroke: #55ddff;
+    stroke-width: 3;
+    filter: url(#realCyanGlow);
+}
+
+.twin-blue-grid {
+    z-index: 0 !important;
+    opacity: .12 !important;
+}
+
+.twin-horizon-glow {
+    z-index: 0 !important;
+}
+
+.twin-scan-line {
+    z-index: 6 !important;
+    opacity: .55;
+}
+
+@keyframes realRotation {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes realisticHotspotWave {
+    0% {
+        transform: scale(.72);
+        opacity: .52;
+    }
+
+    100% {
+        transform: scale(1.55);
+        opacity: 0;
+    }
+}
+
+@keyframes realCriticalHotspot {
+    50% {
+        opacity: .58;
+    }
+}
+
+@keyframes shaftEnergyTravel {
+    to {
+        stroke-dashoffset: -56;
+    }
+}
+
+@keyframes realFlowDash {
+    to {
+        stroke-dashoffset: -52;
+    }
+}
+
+@keyframes bearingVibrationPulse {
+    0% {
+        transform: scale(.72);
+        opacity: .38;
+    }
+
+    100% {
+        transform: scale(1.35);
+        opacity: 0;
+    }
+}
+
+@keyframes compressorBeltTravel {
+    to {
+        stroke-dashoffset: -42;
+    }
+}
+
+@keyframes pistonStroke {
+    from {
+        transform: translateY(-9px);
+    }
+
+    to {
+        transform: translateY(10px);
+    }
+}
+
+@keyframes realMachineCriticalPulse {
+    50% {
+        filter:
+            saturate(1.20)
+            contrast(1.12)
+            brightness(1.01)
+            drop-shadow(
+                0 0 32px
+                rgba(255, 77, 95, .46)
+            );
+    }
+}
+
+@media (max-width: 1250px) {
+    .realistic-twin-stage {
+        min-height: 620px;
+    }
+}
+
+@media (max-width: 850px) {
+    .realistic-twin-stage {
+        min-height: 540px;
+    }
+
+    .real-twin-machine-frame {
+        inset: 28px 6px 52px;
+    }
+}

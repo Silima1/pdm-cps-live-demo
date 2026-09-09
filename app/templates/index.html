@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Industry 4.0/5.0 Predictive Maintenance CPS Demonstrator</title>
-  <link rel="stylesheet" href="/static/styles.css?v=6.7.0">
+  <link rel="stylesheet" href="/static/styles.css?v=6.8.0">
 </head>
 
 <body>
@@ -148,25 +148,42 @@
 
       <div class="cinematic-twin-layout">
 
-        <!-- main dynamic machine visual -->
-        <div class="cinematic-twin-stage">
-          <div class="industrial-photo-backdrop"></div>
+        <!--
+             v6.8 REALISTIC DIGITAL TWIN
+             The photorealistic machine is now the principal visual object.
+             SVG is used only for dynamic operating overlays, component
+             hotspots, flow, rotation and condition effects.
+        -->
+        <div class="cinematic-twin-stage realistic-twin-stage">
           <div class="twin-blue-grid"></div>
           <div class="twin-horizon-glow"></div>
           <div class="twin-scan-line"></div>
 
-          <svg
-            id="machineSvg"
-            viewBox="0 0 900 520"
-            preserveAspectRatio="xMidYMid meet"
-            aria-label="Dynamic component Digital Twin">
-          </svg>
+          <div class="real-twin-machine-frame">
+            <img
+              id="twinMachineImage"
+              class="real-twin-machine-image"
+              alt="Realistic industrial Digital Twin"
+              draggable="false">
+
+            <svg
+              id="machineSvg"
+              class="real-twin-overlay"
+              viewBox="0 0 1000 750"
+              preserveAspectRatio="xMidYMid meet"
+              aria-label="Dynamic Digital Twin operating overlays">
+            </svg>
+          </div>
 
           <div id="twinCallouts" class="twin-callouts"></div>
 
           <div class="twin-live-badge">
             <i></i>
             LIVE DIGITAL TWIN
+          </div>
+
+          <div class="twin-visual-mode">
+            REAL ASSET + VIRTUAL STATE
           </div>
 
           <div class="twin-runtime-strip">
@@ -482,6 +499,6 @@
 
 </main>
 
-<script src="/static/app.js?v=6.7.0"></script>
+<script src="/static/app.js?v=6.8.0"></script>
 </body>
 </html>
