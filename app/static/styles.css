@@ -3594,3 +3594,500 @@ button {
         padding: 9px 10px;
     }
 }
+
+
+/* ============================================================
+   V6.11 COMPLETE SUBSYSTEM / OPERATIONAL STATE VIEW
+   ============================================================ */
+
+.operational-state-panel {
+    margin:
+        10px
+        0
+        12px;
+    padding:
+        11px;
+    border:
+        1px
+        solid
+        #1b5575;
+    border-radius:
+        9px;
+    background:
+        linear-gradient(
+            180deg,
+            rgba(
+                6,
+                29,
+                47,
+                .97
+            ),
+            rgba(
+                2,
+                14,
+                23,
+                .99
+            )
+        );
+    box-shadow:
+        inset
+        0
+        0
+        22px
+        rgba(
+            54,
+            207,
+            250,
+            .025
+        );
+}
+
+.operational-state-header {
+    display:
+        flex;
+    align-items:
+        center;
+    justify-content:
+        space-between;
+    gap:
+        12px;
+    margin-bottom:
+        9px;
+}
+
+.operational-state-header h3 {
+    margin:
+        2px
+        0
+        0;
+    font-size:
+        16px;
+}
+
+.operational-live-state {
+    display:
+        inline-flex;
+    align-items:
+        center;
+    gap:
+        6px;
+    padding:
+        5px
+        9px;
+    border:
+        1px
+        solid
+        rgba(
+            69,
+            211,
+            139,
+            .52
+        );
+    border-radius:
+        999px;
+    color:
+        #aaf4ce;
+    background:
+        rgba(
+            5,
+            38,
+            30,
+            .58
+        );
+    font-size:
+        9px;
+    font-weight:
+        900;
+    letter-spacing:
+        .06em;
+}
+
+.operational-live-state i {
+    width:
+        7px;
+    height:
+        7px;
+    border-radius:
+        50%;
+    background:
+        #45d38b;
+    box-shadow:
+        0
+        0
+        8px
+        #45d38b;
+    animation:
+        pulse
+        .9s
+        infinite;
+}
+
+.operational-live-state.stopped {
+    color:
+        #ff9aaa;
+    border-color:
+        rgba(
+            255,
+            77,
+            95,
+            .56
+        );
+    background:
+        rgba(
+            56,
+            9,
+            17,
+            .62
+        );
+}
+
+.operational-live-state.stopped i {
+    background:
+        #ff4d5f;
+    box-shadow:
+        0
+        0
+        8px
+        #ff4d5f;
+    animation:
+        none;
+}
+
+.operational-state-grid {
+    display:
+        grid;
+    grid-template-columns:
+        repeat(
+            auto-fit,
+            minmax(
+                125px,
+                1fr
+            )
+        );
+    gap:
+        6px;
+}
+
+.operational-value-card {
+    min-height:
+        52px;
+    padding:
+        7px
+        8px;
+    border:
+        1px
+        solid
+        #173f57;
+    border-radius:
+        7px;
+    background:
+        #03131f;
+}
+
+.operational-value-card span {
+    display:
+        block;
+    color:
+        #789caf;
+    font-size:
+        7.5px;
+    text-transform:
+        uppercase;
+    letter-spacing:
+        .055em;
+}
+
+.operational-value-card strong {
+    display:
+        block;
+    margin-top:
+        5px;
+    overflow:
+        hidden;
+    color:
+        #edf9ff;
+    font-size:
+        11px;
+    white-space:
+        nowrap;
+    text-overflow:
+        ellipsis;
+}
+
+.operational-value-card.warning {
+    border-color:
+        rgba(
+            255,
+            195,
+            66,
+            .45
+        );
+}
+
+.operational-value-card.warning strong {
+    color:
+        #ffc342;
+}
+
+.operational-value-card.critical {
+    border-color:
+        rgba(
+            255,
+            77,
+            95,
+            .50
+        );
+}
+
+.operational-value-card.critical strong {
+    color:
+        #ff7382;
+}
+
+.operational-events {
+    margin-top:
+        9px;
+    padding-top:
+        8px;
+    border-top:
+        1px
+        solid
+        rgba(
+            32,
+            96,
+            128,
+            .42
+        );
+}
+
+.operational-events-title {
+    margin-bottom:
+        5px;
+    color:
+        #42d2ff;
+    font-size:
+        8px;
+    font-weight:
+        900;
+    letter-spacing:
+        .08em;
+}
+
+.operational-event {
+    display:
+        grid;
+    grid-template-columns:
+        52px
+        minmax(
+            0,
+            1fr
+        )
+        auto;
+    gap:
+        7px;
+    align-items:
+        center;
+    min-height:
+        28px;
+    padding:
+        4px
+        2px;
+    border-bottom:
+        1px
+        solid
+        rgba(
+            27,
+            69,
+            91,
+            .42
+        );
+}
+
+.operational-event b {
+    overflow:
+        hidden;
+    color:
+        #cce4ee;
+    font-size:
+        8.5px;
+    white-space:
+        nowrap;
+    text-overflow:
+        ellipsis;
+}
+
+.operational-event small {
+    color:
+        #698da2;
+    font-size:
+        7.5px;
+}
+
+.operational-event.empty {
+    display:
+        block;
+    color:
+        #64899e;
+    font-size:
+        8px;
+}
+
+.event-type {
+    display:
+        inline-flex;
+    justify-content:
+        center;
+    padding:
+        3px
+        5px;
+    border-radius:
+        4px;
+    color:
+        #b9f4d5;
+    background:
+        rgba(
+            69,
+            211,
+            139,
+            .12
+        );
+    font-size:
+        7px;
+    font-weight:
+        900;
+}
+
+.event-type.stop {
+    color:
+        #ff9fac;
+    background:
+        rgba(
+            255,
+            77,
+            95,
+            .13
+        );
+}
+
+.event-type.idle {
+    color:
+        #ffe099;
+    background:
+        rgba(
+            255,
+            195,
+            66,
+            .12
+        );
+}
+
+
+/* ============================================================
+   Additional realistic sensor-device families
+   ============================================================ */
+
+.sensor-flow-arrow {
+    fill:
+        none;
+    stroke:
+        #4edaff;
+    stroke-width:
+        3;
+    stroke-linecap:
+        round;
+    stroke-linejoin:
+        round;
+    filter:
+        url(
+            #sensorSignalGlow
+        );
+}
+
+.sensor-leak-drop {
+    fill:
+        rgba(
+            57,
+            201,
+            246,
+            .30
+        );
+    stroke:
+        #56ddff;
+    stroke-width:
+        2;
+    filter:
+        url(
+            #sensorSignalGlow
+        );
+}
+
+.sensor-condition-module {
+    fill:
+        #253c48;
+    stroke:
+        #91afbc;
+    stroke-width:
+        1.4;
+}
+
+.sensor-condition-wave {
+    fill:
+        none;
+    stroke:
+        #4edaff;
+    stroke-width:
+        2;
+    stroke-linecap:
+        round;
+    stroke-linejoin:
+        round;
+    filter:
+        url(
+            #sensorSignalGlow
+        );
+}
+
+
+/* Give the larger sensor list more room for 9–10 machine-specific channels. */
+
+.sensor-rows {
+    max-height:
+        690px;
+}
+
+.sensor-network {
+    min-height:
+        690px;
+}
+
+@media (
+    max-width: 1400px
+) {
+    .sensor-network {
+        min-height:
+            620px;
+    }
+}
+
+@media (
+    max-width: 850px
+) {
+    .operational-state-grid {
+        grid-template-columns:
+            repeat(
+                2,
+                1fr
+            );
+    }
+
+    .operational-event {
+        grid-template-columns:
+            48px
+            1fr;
+    }
+
+    .operational-event small {
+        grid-column:
+            2;
+    }
+}

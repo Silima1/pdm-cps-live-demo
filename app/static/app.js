@@ -39,6 +39,7 @@ const sensorRows = $("#sensorRows");
 const sensorNetwork = $("#sensorNetwork");
 const sensorSummary = $("#sensorSummary");
 const sensorMachineTitle = $("#sensorMachineTitle");
+const operationalStatePanel = $("#operationalStatePanel");
 const alarmList = $("#alarmList");
 const alarmCount = $("#alarmCount");
 const chatLog = $("#chatLog");
@@ -2103,12 +2104,20 @@ function focusComponent(componentId) {
 // ============================================================
 
 const SENSOR_SIGNAL_LABELS = {
-    vibration: "Vibration sensor",
+    vibration: "Industrial vibration sensor",
     temperature: "Temperature probe",
     pressure: "Pressure transducer",
     current: "Current transducer",
     voltage: "Voltage transducer",
     speed: "RPM / proximity sensor",
+    flow: "Flow meter",
+    leakage: "Leakage / seal-condition sensor",
+    power: "Power transducer",
+    status: "Digital status sensor",
+    indicator: "Condition indicator",
+    torque: "Torque transducer",
+    condition: "Oil / lubrication condition sensor",
+    particle: "Wear-particle sensor",
 };
 
 
@@ -2119,7 +2128,16 @@ const SENSOR_SIGNAL_SHORT = {
     current: "CURR",
     voltage: "VOLT",
     speed: "RPM",
+    flow: "FLOW",
+    leakage: "LEAK",
+    power: "PWR",
+    status: "STATUS",
+    indicator: "COND",
+    torque: "TORQUE",
+    condition: "OIL",
+    particle: "WEAR",
 };
+
 
 
 const SENSOR_COMPONENT_OFFSETS = [
@@ -2156,19 +2174,33 @@ function sensorStatusClass(
 function sensorValueText(
     sensor
 ) {
+    if (!sensor.online) {
+        return "No data";
+    }
+
+    if (
+        sensor.display_value
+        && sensor.display_value !== "No data"
+    ) {
+        return sensor.display_value;
+    }
+
     return sensor.value === null
         ? "No data"
-        : `${sensor.value} ${sensor.unit}`;
+        : (
+            `${sensor.value}`
+            + (
+                sensor.unit
+                    ? ` ${sensor.unit}`
+                    : ""
+            )
+        );
 }
 
 
 function sensorHardwareCore(
     signal
 ) {
-    // Industrial-device drawings use metallic gradients defined
-    // by the surrounding SVG. They are deliberately physical-looking
-    // rather than abstract circles.
-
     if (
         signal === "temperature"
     ) {
@@ -2181,12 +2213,10 @@ function sensorHardwareCore(
                 rx="5"
                 class="sensor-metal-body"
             />
-
             <polygon
                 points="-12,2 12,2 8,12 -8,12"
                 class="sensor-metal-dark"
             />
-
             <rect
                 x="-3"
                 y="12"
@@ -2195,7 +2225,6 @@ function sensorHardwareCore(
                 rx="3"
                 class="sensor-probe"
             />
-
             <path
                 d="M0 -25 C0 -40 10 -43 17 -48"
                 class="sensor-cable-tail"
@@ -2215,7 +2244,6 @@ function sensorHardwareCore(
                 rx="7"
                 class="sensor-metal-body"
             />
-
             <rect
                 x="-12"
                 y="-35"
@@ -2224,12 +2252,10 @@ function sensorHardwareCore(
                 rx="4"
                 class="sensor-connector"
             />
-
             <polygon
                 points="-13,4 13,4 9,15 -9,15"
                 class="sensor-metal-dark"
             />
-
             <rect
                 x="-5"
                 y="15"
@@ -2238,7 +2264,6 @@ function sensorHardwareCore(
                 rx="2"
                 class="sensor-thread"
             />
-
             <path
                 d="M-4 19 H4 M-4 24 H4 M-4 29 H4"
                 class="sensor-thread-lines"
@@ -2258,21 +2283,18 @@ function sensorHardwareCore(
                 rx="7"
                 class="sensor-metal-body"
             />
-
             <circle
                 cx="0"
                 cy="0"
                 r="11"
                 class="sensor-vibration-core"
             />
-
             <circle
                 cx="0"
                 cy="0"
                 r="3"
                 class="sensor-device-led"
             />
-
             <rect
                 x="-7"
                 y="19"
@@ -2281,7 +2303,6 @@ function sensorHardwareCore(
                 rx="2"
                 class="sensor-thread"
             />
-
             <path
                 d="M22 -7 C35 -7 37 -17 48 -17"
                 class="sensor-cable-tail"
@@ -2303,7 +2324,6 @@ function sensorHardwareCore(
                 "
                 class="sensor-current-clamp"
             />
-
             <rect
                 x="-17"
                 y="7"
@@ -2312,14 +2332,12 @@ function sensorHardwareCore(
                 rx="5"
                 class="sensor-metal-body"
             />
-
             <circle
                 cx="10"
                 cy="17"
                 r="3"
                 class="sensor-device-led"
             />
-
             <path
                 d="M17 20 C33 24 38 20 48 28"
                 class="sensor-cable-tail"
@@ -2329,6 +2347,7 @@ function sensorHardwareCore(
 
     if (
         signal === "voltage"
+        || signal === "power"
     ) {
         return `
             <rect
@@ -2339,7 +2358,6 @@ function sensorHardwareCore(
                 rx="5"
                 class="sensor-voltage-module"
             />
-
             <rect
                 x="-14"
                 y="-18"
@@ -2348,21 +2366,18 @@ function sensorHardwareCore(
                 rx="2"
                 class="sensor-voltage-display"
             />
-
             <circle
                 cx="-8"
                 cy="12"
                 r="3"
                 class="sensor-terminal"
             />
-
             <circle
                 cx="8"
                 cy="12"
                 r="3"
                 class="sensor-terminal"
             />
-
             <circle
                 cx="14"
                 cy="-18"
@@ -2384,7 +2399,6 @@ function sensorHardwareCore(
                 rx="9"
                 class="sensor-metal-body"
             />
-
             <rect
                 x="-7"
                 y="16"
@@ -2393,17 +2407,157 @@ function sensorHardwareCore(
                 rx="3"
                 class="sensor-thread"
             />
-
             <circle
                 cx="0"
                 cy="-20"
                 r="4"
                 class="sensor-device-led"
             />
-
             <path
                 d="M0 -31 C4 -43 13 -47 22 -51"
                 class="sensor-cable-tail"
+            />
+        `;
+    }
+
+    if (
+        signal === "flow"
+    ) {
+        return `
+            <circle
+                cx="0"
+                cy="0"
+                r="22"
+                class="sensor-metal-body"
+            />
+            <circle
+                cx="0"
+                cy="0"
+                r="12"
+                class="sensor-vibration-core"
+            />
+            <path
+                d="M-8 0 H8 M3 -5 L8 0 L3 5"
+                class="sensor-flow-arrow"
+            />
+            <rect
+                x="-30"
+                y="-7"
+                width="9"
+                height="14"
+                rx="2"
+                class="sensor-thread"
+            />
+            <rect
+                x="21"
+                y="-7"
+                width="9"
+                height="14"
+                rx="2"
+                class="sensor-thread"
+            />
+        `;
+    }
+
+    if (
+        signal === "leakage"
+    ) {
+        return `
+            <rect
+                x="-19"
+                y="-22"
+                width="38"
+                height="39"
+                rx="8"
+                class="sensor-metal-body"
+            />
+            <path
+                d="
+                    M0 -12
+                    C-8 0 -10 5 -10 10
+                    A10 10 0 0 0 10 10
+                    C10 5 8 0 0 -12
+                    Z
+                "
+                class="sensor-leak-drop"
+            />
+            <circle
+                cx="13"
+                cy="-14"
+                r="3"
+                class="sensor-device-led"
+            />
+        `;
+    }
+
+    if (
+        signal === "torque"
+    ) {
+        return `
+            <circle
+                cx="0"
+                cy="0"
+                r="23"
+                class="sensor-metal-body"
+            />
+            <circle
+                cx="0"
+                cy="0"
+                r="9"
+                class="sensor-vibration-core"
+            />
+            <path
+                d="
+                    M-15 -8
+                    A18 18 0 0 1 14 -10
+                    M14 -10 L8 -13
+                    M14 -10 L11 -4
+                "
+                class="sensor-flow-arrow"
+            />
+            <rect
+                x="-5"
+                y="23"
+                width="10"
+                height="15"
+                rx="2"
+                class="sensor-thread"
+            />
+        `;
+    }
+
+    if (
+        signal === "condition"
+        || signal === "indicator"
+        || signal === "particle"
+        || signal === "status"
+    ) {
+        return `
+            <rect
+                x="-22"
+                y="-24"
+                width="44"
+                height="48"
+                rx="7"
+                class="sensor-condition-module"
+            />
+            <rect
+                x="-15"
+                y="-15"
+                width="30"
+                height="18"
+                rx="3"
+                class="sensor-voltage-display"
+            />
+            <path
+                d="M-10 -5 L-3 -5 L2 -11 L8 2 L14 2"
+                class="sensor-condition-wave"
+            />
+            <circle
+                cx="13"
+                cy="14"
+                r="3"
+                class="sensor-device-led"
             />
         `;
     }
@@ -2417,7 +2571,6 @@ function sensorHardwareCore(
             rx="7"
             class="sensor-metal-body"
         />
-
         <circle
             cx="0"
             cy="0"
@@ -2426,6 +2579,7 @@ function sensorHardwareCore(
         />
     `;
 }
+
 
 
 function sensorThumbnailSvg(
@@ -2474,7 +2628,10 @@ function sensorThumbnailSvg(
         </defs>
 
         <g class="sensor-mini-hardware">
-            ${sensorHardwareCore(sensor.signal)}
+            ${sensorHardwareCore(
+            sensor.sensor_type
+            || sensor.signal
+        )}
         </g>
     </svg>
     `;
@@ -2548,9 +2705,346 @@ function sensorDisplayPosition(
 }
 
 
+function operationalValue(
+    label,
+    value,
+    tone = "normal"
+) {
+    return `
+        <div
+            class="
+                operational-value-card
+                ${tone}
+            "
+        >
+            <span>
+                ${label}
+            </span>
+
+            <strong>
+                ${value ?? "—"}
+            </strong>
+        </div>
+    `;
+}
+
+
+function operationalTone(
+    value
+) {
+    const text =
+        String(
+            value
+            || ""
+        )
+        .toLowerCase();
+
+    if (
+        text.includes("high")
+        || text.includes("overload")
+        || text.includes("abnormal")
+        || text.includes("critical")
+        || text.includes("low")
+        && text.includes("lubrication")
+    ) {
+        return "critical";
+    }
+
+    if (
+        text.includes("medium")
+        || text.includes("elevated")
+        || text.includes("warning")
+        || text.includes("idle")
+    ) {
+        return "warning";
+    }
+
+    return "normal";
+}
+
+
+function renderOperationalState(
+    state
+) {
+    if (
+        !operationalStatePanel
+    ) {
+        return;
+    }
+
+    const op =
+        state.operational
+        || {};
+
+    const lastStart =
+        op.last_start
+            ? formatTimestamp(
+                op.last_start
+            )
+            : "—";
+
+    const lastStop =
+        op.last_stop
+            ? formatTimestamp(
+                op.last_stop
+            )
+            : "—";
+
+    let machineSpecific =
+        "";
+
+    if (
+        state.asset_id === "M-01"
+    ) {
+        machineSpecific = [
+            operationalValue(
+                "Pump efficiency",
+                `${op.pump_efficiency_percent ?? "—"}%`
+            ),
+            operationalValue(
+                "Cavitation risk",
+                op.cavitation_risk,
+                operationalTone(
+                    op.cavitation_risk
+                )
+            ),
+            operationalValue(
+                "Process flow",
+                `${op.process_flow_m3h ?? "—"} m³/h`
+            ),
+        ].join("");
+
+    } else if (
+        state.asset_id === "M-02"
+    ) {
+        machineSpecific = [
+            operationalValue(
+                "Overload state",
+                op.overload_state,
+                operationalTone(
+                    op.overload_state
+                )
+            ),
+            operationalValue(
+                "Thermal condition",
+                op.thermal_condition,
+                operationalTone(
+                    op.thermal_condition
+                )
+            ),
+            operationalValue(
+                "Active power",
+                `${op.active_power_kw ?? "—"} kW`
+            ),
+            operationalValue(
+                "Cooling fan",
+                op.cooling_fan
+            ),
+        ].join("");
+
+    } else if (
+        state.asset_id === "M-03"
+    ) {
+        machineSpecific = [
+            operationalValue(
+                "Load transmission",
+                op.load_transmission_state
+            ),
+            operationalValue(
+                "Lubrication",
+                op.lubrication_state,
+                op.lubrication_state === "Low"
+                    ? "critical"
+                    : "normal"
+            ),
+            operationalValue(
+                "Mechanical wear",
+                op.mechanical_wear_level,
+                operationalTone(
+                    op.mechanical_wear_level
+                )
+            ),
+            operationalValue(
+                "Efficiency loss",
+                `${op.efficiency_loss_percent ?? "—"}%`
+            ),
+            operationalValue(
+                "Torque",
+                `${op.torque_nm ?? "—"} N·m`
+            ),
+            operationalValue(
+                "Shock behaviour",
+                op.shock_state,
+                operationalTone(
+                    op.shock_state
+                )
+            ),
+        ].join("");
+
+    } else {
+        machineSpecific = [
+            operationalValue(
+                "Air demand",
+                op.air_demand_level
+            ),
+            operationalValue(
+                "Pressure stability",
+                op.pressure_stability,
+                operationalTone(
+                    op.pressure_stability
+                )
+            ),
+            operationalValue(
+                "Overheating risk",
+                op.overheating_risk,
+                operationalTone(
+                    op.overheating_risk
+                )
+            ),
+            operationalValue(
+                "Air flow",
+                `${op.air_flow_m3h ?? "—"} m³/h`
+            ),
+            operationalValue(
+                "Stop classification",
+                op.stop_classification
+            ),
+        ].join("");
+    }
+
+    const events =
+        (
+            op.events
+            || []
+        )
+        .slice(
+            0,
+            4
+        );
+
+    operationalStatePanel.innerHTML = `
+        <div class="operational-state-header">
+            <div>
+                <div class="section-title">
+                    OPERATIONAL STATE & ASSET EVENTS
+                </div>
+
+                <h3>
+                    ${state.asset_id}
+                    ·
+                    ${state.equipment.name}
+                </h3>
+            </div>
+
+            <span
+                class="
+                    operational-live-state
+                    ${
+                        op.run_state === "Stopped"
+                            ? "stopped"
+                            : "running"
+                    }
+                "
+            >
+                <i></i>
+                ${op.run_state || "—"}
+            </span>
+        </div>
+
+        <div class="operational-state-grid">
+            ${operationalValue(
+                "Activity",
+                op.activity_state
+            )}
+
+            ${operationalValue(
+                "Movement",
+                op.motion_state
+            )}
+
+            ${operationalValue(
+                "Load",
+                `${op.load_percent ?? "—"}%`
+            )}
+
+            ${operationalValue(
+                "Runtime",
+                `${op.runtime_hours ?? "—"} h`
+            )}
+
+            ${operationalValue(
+                "Start / stop count",
+                op.start_stop_count
+            )}
+
+            ${operationalValue(
+                "Last start",
+                lastStart
+            )}
+
+            ${operationalValue(
+                "Last stop",
+                lastStop
+            )}
+
+            ${operationalValue(
+                "Current stop reason",
+                op.stop_reason
+            )}
+
+            ${machineSpecific}
+        </div>
+
+        <div class="operational-events">
+            <div class="operational-events-title">
+                RECENT OPERATIONAL EVENTS
+            </div>
+
+            ${
+                events.length
+                    ? events.map(
+                        (event) => `
+                        <div class="operational-event">
+                            <span class="
+                                event-type
+                                ${String(
+                                    event.type
+                                    || ""
+                                ).toLowerCase()}
+                            ">
+                                ${event.type}
+                            </span>
+
+                            <b>
+                                ${event.reason}
+                            </b>
+
+                            <small>
+                                ${formatTimestamp(
+                                    event.timestamp
+                                )}
+                            </small>
+                        </div>
+                        `
+                    ).join("")
+                    : `
+                        <div class="operational-event empty">
+                            No recent start/stop transition.
+                        </div>
+                    `
+            }
+        </div>
+    `;
+}
+
+
 function renderSensors(
     state
 ) {
+    renderOperationalState(
+        state
+    );
+
     const sensors =
         Object.entries(
             state.sensors
@@ -2588,9 +3082,13 @@ function renderSensors(
                         sensor
                     );
 
+                const sensorType =
+                    sensor.sensor_type
+                    || sensor.signal;
+
                 const typeLabel =
                     SENSOR_SIGNAL_LABELS[
-                        sensor.signal
+                        sensorType
                     ]
                     || "Industrial sensor";
 
@@ -2879,7 +3377,8 @@ function renderSensorNetwork(
 
                     <g class="sensor-hardware-body">
                         ${sensorHardwareCore(
-                            sensor.signal
+                            sensor.sensor_type
+                            || sensor.signal
                         )}
                     </g>
 
@@ -2915,9 +3414,13 @@ function renderSensorNetwork(
                         >
                             ${
                                 SENSOR_SIGNAL_SHORT[
-                                    sensor.signal
+                                    sensor.sensor_type
+                                    || sensor.signal
                                 ]
-                                || sensor.signal.toUpperCase()
+                                || String(
+                                    sensor.sensor_type
+                                    || sensor.signal
+                                ).toUpperCase()
                             }
                         </text>
 

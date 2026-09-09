@@ -320,7 +320,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="Industry 4.0 / Industry 5.0 Predictive Maintenance CPS Demonstrator",
-    version="6.10.0",
+    version="6.11.0",
     lifespan=lifespan,
 )
 
@@ -615,6 +615,7 @@ def machine_context(asset_id: str) -> dict[str, Any]:
         },
         "components": state.get("components", {}),
         "sensors": grounded_sensors,
+        "operational": state.get("operational", {}),
         "local_processing": state.get("local", {}),
         "machine_condition": {
             "status": str(state["digital_twin"]["state"]).lower(),
@@ -691,6 +692,7 @@ def compact_machine_context(context: dict[str, Any]) -> dict[str, Any]:
         "timestamps": context.get("timestamps", {}),
         "components": compact_components,
         "sensors": compact_sensors,
+        "operational": context.get("operational", {}),
         "local_processing": context.get("local_processing", {}),
         "machine_condition": {
             "status": machine_condition.get("status"),
