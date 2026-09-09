@@ -1,3 +1,9 @@
+# ============================================================
+# Copyright (c) 2026 Leonel Olimpio Silima
+# PhD Research Proposal — Predictive Maintenance CPS Demonstrator
+# All rights reserved.
+# ============================================================
+
 from __future__ import annotations
 
 import json
@@ -159,6 +165,11 @@ class Asset:
     scenario: str = "normal"
     scenario_strength: float = 0.0
     comm_fault: bool = False
+
+    # IDs of sensors currently affected by a communication fault.
+    # The selection is randomized whenever "Sensor fault" is injected.
+    comm_fault_sensors: set[str] = field(default_factory=set)
+
     sync_fault: bool = False
     recent: dict[str, Deque[float]] = field(
         default_factory=lambda: {key: deque(maxlen=90) for key in BASE_SIGNALS}
@@ -260,21 +271,57 @@ class SimulationEngine:
         xai = self._xai(z)
 
         local_alert = "None"
+
+        affected_sensor_names = [
+            sensors[sensor_id]["name"]
+            for sensor_id in sorted(
+                asset.comm_fault_sensors
+            )
+            if sensor_id in sensors
+        ]
+
         if asset.comm_fault:
-            local_alert = "Sensor communication problem detected."
+            fault_count = len(
+                affected_sensor_names
+            )
+
+            if fault_count <= 1:
+                local_alert = (
+                    "Sensor communication problem detected."
+                )
+
+            else:
+                local_alert = (
+                    f"{fault_count} sensor communication "
+                    "problems detected."
+                )
+
         elif asset.sync_fault:
-            local_alert = "Sensor synchronization problem detected."
+            local_alert = (
+                "Sensor synchronization problem detected."
+            )
 
         new_alarms: list[dict] = []
         active_alarms: list[dict] = []
 
         if local_alert != "None":
+            affected_text = (
+                ", ".join(
+                    affected_sensor_names
+                )
+                if affected_sensor_names
+                else "selected sensor channels"
+            )
+
             condition = {
                 "code": "SENSOR_CONNECTIVITY",
                 "component": None,
                 "severity": "warning",
                 "title": local_alert,
-                "recommendation": "Check sensor connectivity and synchronization.",
+                "recommendation": (
+                    "Check connectivity and synchronization for: "
+                    f"{affected_text}."
+                ),
             }
             active_alarms.append(condition)
             event = self._raise_alarm(asset=asset, **condition)
@@ -392,6 +439,116 @@ class SimulationEngine:
         if self.seq % 3 == 0:
             self._persist_sensor_snapshot(state)
         return state
+
+    def inject_random_sensor_fault(
+        self,
+        asset_id: str,
+    ) -> list[str]:
+        """
+        Inject a randomized communication failure.
+
+        Behaviour:
+        - every injection selects a new random subset;
+        - normally one sensor is affected;
+        - sometimes two or three sensors are affected;
+        - the previous communication-fault selection is replaced;
+        - an immediate repeated selection is avoided where possible.
+
+        The current distribution is:
+        - 55% -> 1 sensor
+        - 30% -> 2 sensors
+        - 15% -> 3 sensors
+        """
+
+        if asset_id not in self.assets:
+            raise KeyError(
+                f"Unknown asset: {asset_id}"
+            )
+
+        asset = self.assets[asset_id]
+
+        sensor_ids = list(
+            MACHINE_SENSORS[
+                asset_id
+            ].keys()
+        )
+
+        if not sensor_ids:
+            asset.comm_fault = False
+            asset.comm_fault_sensors.clear()
+            return []
+
+        maximum = min(
+            3,
+            len(sensor_ids),
+        )
+
+        roll = random.random()
+
+        if maximum == 1:
+            affected_count = 1
+
+        elif maximum == 2:
+            affected_count = (
+                1
+                if roll < 0.65
+                else 2
+            )
+
+        else:
+            if roll < 0.55:
+                affected_count = 1
+
+            elif roll < 0.85:
+                affected_count = 2
+
+            else:
+                affected_count = 3
+
+        previous = set(
+            asset.comm_fault_sensors
+        )
+
+        selected: set[str] = set()
+
+        # Avoid returning exactly the same selection on consecutive clicks
+        # whenever another valid selection exists.
+        for _ in range(8):
+            selected = set(
+                random.sample(
+                    sensor_ids,
+                    affected_count,
+                )
+            )
+
+            if (
+                selected != previous
+                or len(sensor_ids) == affected_count
+            ):
+                break
+
+        asset.comm_fault = True
+        asset.comm_fault_sensors = selected
+
+        return sorted(
+            selected
+        )
+
+    def clear_sensor_faults(
+        self,
+        asset_id: str,
+    ) -> None:
+        """Return all communication-faulted sensors to normal operation."""
+
+        if asset_id not in self.assets:
+            raise KeyError(
+                f"Unknown asset: {asset_id}"
+            )
+
+        asset = self.assets[asset_id]
+
+        asset.comm_fault = False
+        asset.comm_fault_sensors.clear()
 
     def _apply_scenario(self, asset: Asset, values: dict[str, float]) -> None:
         if asset.scenario_strength <= 0.01:
@@ -512,10 +669,14 @@ class SimulationEngine:
             sync_error = random.uniform(0.4, 7)
             last_seen = now
 
-            if asset.comm_fault and index == 0:
+            if (
+                asset.comm_fault
+                and sensor_id in asset.comm_fault_sensors
+            ):
                 online = False
                 latency = random.uniform(700, 1400)
                 signal_quality = random.uniform(3, 20)
+                sync_error = random.uniform(40, 180)
                 last_seen = now - random.uniform(2, 8)
 
             if asset.sync_fault:
@@ -536,6 +697,14 @@ class SimulationEngine:
                 "signal_quality": round(signal_quality, 1),
                 "sync_error_ms": round(sync_error, 1),
                 "last_seen": last_seen,
+                "fault_mode": (
+                    "communication_offline"
+                    if (
+                        asset.comm_fault
+                        and sensor_id in asset.comm_fault_sensors
+                    )
+                    else None
+                ),
             }
         return result
 

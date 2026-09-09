@@ -1,3 +1,9 @@
+# ============================================================
+# Copyright (c) 2026 Leonel Olimpio Silima
+# PhD Research Proposal — Predictive Maintenance CPS Demonstrator
+# All rights reserved.
+# ============================================================
+
 from __future__ import annotations
 
 import asyncio
@@ -52,7 +58,6 @@ ELEVENLABS_VOICE_ID = os.getenv("ELEVENLABS_VOICE_ID", "").strip()
 
 # Optional per-language voices. If a language-specific voice is not configured,
 # ELEVENLABS_VOICE_ID is used as the fallback.
-
 ELEVENLABS_VOICE_BY_LANGUAGE = {
     "pt": os.getenv("ELEVENLABS_VOICE_PT", "").strip(),
     "en": os.getenv("ELEVENLABS_VOICE_EN", "").strip(),
@@ -67,7 +72,7 @@ ELEVENLABS_VOICE_BY_LANGUAGE = {
 
 LANGUAGE_LABELS = {
     "pt-PT": "European Portuguese",
-    #"pt-BR": "Brazilian Portuguese",
+    "pt-BR": "Brazilian Portuguese",
     "en-GB": "British English",
     "en-US": "American English",
     "es-ES": "Spanish",
@@ -315,7 +320,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="Industry 4.0 / Industry 5.0 Predictive Maintenance CPS Demonstrator",
-    version="6.5.0",
+    version="6.10.0",
     lifespan=lifespan,
 )
 
@@ -444,27 +449,56 @@ async def acknowledge_alarm(alarm_id: str):
 @app.post("/api/inject")
 async def inject_scenario(request: InjectRequest):
     if request.asset_id not in ENGINE.assets:
-        raise HTTPException(status_code=404, detail="Unknown asset")
+        raise HTTPException(
+            status_code=404,
+            detail="Unknown asset",
+        )
 
-    asset = ENGINE.assets[request.asset_id]
+    asset = ENGINE.assets[
+        request.asset_id
+    ]
+
+    affected_sensors: list[str] = []
 
     if request.scenario == "comm":
-        asset.comm_fault = not asset.comm_fault
+        # Every click creates a new randomized sensor-fault episode.
+        # The user no longer has to toggle the same sensor on/off.
+        affected_sensors = (
+            ENGINE.inject_random_sensor_fault(
+                request.asset_id
+            )
+        )
+
     elif request.scenario == "sync":
-        asset.sync_fault = not asset.sync_fault
+        asset.sync_fault = (
+            not asset.sync_fault
+        )
+
     elif request.scenario == "normal":
         asset.scenario = "normal"
         asset.scenario_strength = 0.0
-        asset.comm_fault = False
+
+        ENGINE.clear_sensor_faults(
+            request.asset_id
+        )
+
         asset.sync_fault = False
+
     else:
-        asset.scenario = request.scenario
+        asset.scenario = (
+            request.scenario
+        )
+
         asset.scenario_strength = 1.0
 
     return {
         "ok": True,
         "asset_id": request.asset_id,
         "scenario": request.scenario,
+        "affected_sensors": affected_sensors,
+        "affected_sensor_count": len(
+            affected_sensors
+        ),
     }
 
 
@@ -734,7 +768,7 @@ def normalize_language_code(
     aliases = {
         "pt": "pt-PT",
         "pt-pt": "pt-PT",
-       # "pt-br": "pt-BR",
+        "pt-br": "pt-BR",
         "en": "en-US",
         "en-us": "en-US",
         "en-gb": "en-GB",

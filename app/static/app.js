@@ -1,3 +1,9 @@
+/**
+ * Copyright (c) 2026 Leonel Olimpio Silima
+ * PhD Research Proposal — Predictive Maintenance CPS Demonstrator
+ * All rights reserved.
+ */
+
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
 
