@@ -172,6 +172,7 @@ function render(state) {
 
     renderPipeline(state);
     renderDigitalTwin(state);
+    renderCinematicTwin(state);
     renderComponentCards(state);
     renderSensors(state);
     renderAlarms(state);
@@ -535,7 +536,7 @@ function motorTwin(state) {
             width="430"
             height="58"
             rx="28"
-            class="rotor-shaft"
+            class="rotor-shaft dynamic-rotor"
         />
 
         <text
@@ -705,14 +706,14 @@ function gearboxTwin(state) {
             cx="350"
             cy="245"
             r="105"
-            class="gear"
+            class="gear gear-spin-a"
         />
 
         <circle
             cx="515"
             cy="245"
             r="78"
-            class="gear"
+            class="gear gear-spin-b"
         />
 
         <circle
@@ -889,14 +890,14 @@ function compressorTwin(state) {
             cx="490"
             cy="250"
             r="65"
-            class="compressor-stage"
+            class="compressor-stage compressor-stage-a"
         />
 
         <circle
             cx="590"
             cy="250"
             r="65"
-            class="compressor-stage"
+            class="compressor-stage compressor-stage-b"
         />
 
         <text
@@ -972,7 +973,80 @@ function renderDigitalTwin(state) {
         machineMarkup = compressorTwin(state);
     }
 
-    machineSvg.innerHTML = machineMarkup;
+    machineSvg.innerHTML = `
+        <defs>
+            <linearGradient id="metalBodyGradient" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#8fb9ca"/>
+                <stop offset="18%" stop-color="#294b5e"/>
+                <stop offset="46%" stop-color="#102839"/>
+                <stop offset="68%" stop-color="#4c8099"/>
+                <stop offset="100%" stop-color="#10202d"/>
+            </linearGradient>
+
+            <linearGradient id="steelGradient" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#d8f5ff"/>
+                <stop offset="22%" stop-color="#567f91"/>
+                <stop offset="50%" stop-color="#effcff"/>
+                <stop offset="73%" stop-color="#648b9c"/>
+                <stop offset="100%" stop-color="#d8f5ff"/>
+            </linearGradient>
+
+            <radialGradient id="holoSurfaceGradient" cx="50%" cy="45%" r="70%">
+                <stop offset="0%" stop-color="#1a5670" stop-opacity=".95"/>
+                <stop offset="58%" stop-color="#082b42" stop-opacity=".82"/>
+                <stop offset="100%" stop-color="#03111d" stop-opacity=".92"/>
+            </radialGradient>
+
+            <filter id="cyanGlow" x="-80%" y="-80%" width="260%" height="260%">
+                <feGaussianBlur stdDeviation="5" result="blur"/>
+                <feMerge>
+                    <feMergeNode in="blur"/>
+                    <feMergeNode in="SourceGraphic"/>
+                </feMerge>
+            </filter>
+
+            <filter id="softMachineShadow" x="-40%" y="-40%" width="180%" height="180%">
+                <feDropShadow dx="0" dy="12" stdDeviation="10"
+                              flood-color="#000000" flood-opacity=".58"/>
+            </filter>
+
+            <filter id="hotGlow" x="-100%" y="-100%" width="300%" height="300%">
+                <feGaussianBlur stdDeviation="8" result="blur"/>
+                <feMerge>
+                    <feMergeNode in="blur"/>
+                    <feMergeNode in="SourceGraphic"/>
+                </feMerge>
+            </filter>
+
+            <pattern id="microGrid" width="18" height="18" patternUnits="userSpaceOnUse">
+                <path d="M18 0H0V18" fill="none" stroke="#35cfff" stroke-width=".55" opacity=".17"/>
+            </pattern>
+        </defs>
+
+        <ellipse cx="450" cy="433" rx="365" ry="50" class="machine-ground-shadow"/>
+        <rect x="45" y="85" width="810" height="350" rx="42" fill="url(#microGrid)" opacity=".18"/>
+
+        <g class="machine-hologram-frame">
+            <path d="M80 120H190 M80 120V205" />
+            <path d="M820 120H710 M820 120V205" />
+            <path d="M80 410H190 M80 410V325" />
+            <path d="M820 410H710 M820 410V325" />
+        </g>
+
+        <g class="machine-assembly-root" filter="url(#softMachineShadow)">
+            ${machineMarkup}
+        </g>
+
+        <g class="twin-energy-stream" aria-hidden="true">
+            <path d="M120 252 C250 205 380 295 510 245 S730 215 820 252" />
+            <circle r="5"><animateMotion dur="2.4s" repeatCount="indefinite"
+                path="M120 252 C250 205 380 295 510 245 S730 215 820 252"/></circle>
+            <circle r="4"><animateMotion dur="2.4s" begin=".8s" repeatCount="indefinite"
+                path="M120 252 C250 205 380 295 510 245 S730 215 820 252"/></circle>
+            <circle r="3"><animateMotion dur="2.4s" begin="1.6s" repeatCount="indefinite"
+                path="M120 252 C250 205 380 295 510 245 S730 215 820 252"/></circle>
+        </g>
+    `;
 
     machineSvg.querySelectorAll("[data-component]").forEach(
         (element) => {
@@ -998,6 +1072,520 @@ function renderDigitalTwin(state) {
             );
         }
     );
+}
+
+
+
+// ============================================================
+// CINEMATIC / PHOTOREAL-STYLE DIGITAL TWIN EXPERIENCE
+// ============================================================
+
+const TWIN_CALLOUT_POSITIONS = {
+    "M-01": {
+        motor: {left: 3, top: 15},
+        bearing: {left: 36, top: 7},
+        impeller: {left: 50, top: 70},
+        seal: {left: 72, top: 67},
+        cooling: {left: 6, top: 70},
+    },
+
+    "M-02": {
+        stator: {left: 6, top: 12},
+        rotor: {left: 35, top: 68},
+        bearing: {left: 67, top: 18},
+        inverter: {left: 75, top: 55},
+        cooling: {left: 4, top: 68},
+    },
+
+    "M-03": {
+        input_shaft: {left: 2, top: 18},
+        gears: {left: 32, top: 7},
+        bearing: {left: 67, top: 13},
+        lubrication: {left: 34, top: 72},
+        output_shaft: {left: 75, top: 66},
+    },
+
+    "M-04": {
+        motor: {left: 3, top: 16},
+        bearing: {left: 27, top: 7},
+        compression_stage: {left: 48, top: 8},
+        cooling: {left: 7, top: 70},
+        air_circuit: {left: 75, top: 66},
+    },
+};
+
+
+function getFirstOnlineSensorBySignal(
+    state,
+    signal
+) {
+    return Object.values(
+        state.sensors || {}
+    ).find(
+        (sensor) =>
+            sensor.signal === signal
+            && sensor.online
+            && sensor.value !== null
+    ) || null;
+}
+
+
+function limitingRulComponent(
+    state
+) {
+    const components =
+        Object.values(
+            state.components || {}
+        );
+
+    if (!components.length) {
+        return null;
+    }
+
+    return components.reduce(
+        (lowest, current) => {
+            if (!lowest) {
+                return current;
+            }
+
+            return (
+                Number(current.rul_hours)
+                < Number(lowest.rul_hours)
+            )
+                ? current
+                : lowest;
+        },
+        null
+    );
+}
+
+
+function renderCinematicTwin(
+    state
+) {
+    renderTwinCallouts(
+        state
+    );
+
+    renderTwinKpis(
+        state
+    );
+
+    renderTwinRuntimeStrip(
+        state
+    );
+
+    renderTwinSparkline(
+        state
+    );
+}
+
+
+function renderTwinCallouts(
+    state
+) {
+    const container =
+        $("#twinCallouts");
+
+    if (!container) {
+        return;
+    }
+
+    const positions =
+        TWIN_CALLOUT_POSITIONS[
+            state.asset_id
+        ] || {};
+
+    container.innerHTML =
+        Object.values(
+            state.components
+        )
+        .map(
+            (component) => {
+                const position =
+                    positions[
+                        component.id
+                    ] || {
+                        left: 5,
+                        top: 10,
+                    };
+
+                return `
+                <button
+                    type="button"
+                    class="
+                        twin-callout
+                        ${component.status}
+                    "
+                    data-twin-callout="${component.id}"
+                    style="
+                        left:${position.left}%;
+                        top:${position.top}%;
+                    "
+                >
+                    <span class="callout-live-dot"></span>
+
+                    <div class="callout-title">
+                        ${component.name}
+                    </div>
+
+                    <div class="callout-data">
+                        <span>
+                            Health
+                            <b>
+                                ${component.health.toFixed(1)}%
+                            </b>
+                        </span>
+
+                        <span>
+                            RUL
+                            <b>
+                                ${component.rul_label}
+                            </b>
+                        </span>
+
+                        <span>
+                            Status
+                            <b>
+                                ${component.status.toUpperCase()}
+                            </b>
+                        </span>
+                    </div>
+                </button>
+                `;
+            }
+        )
+        .join("");
+
+    $$("[data-twin-callout]").forEach(
+        (element) => {
+            element.addEventListener(
+                "click",
+                () => {
+                    focusComponent(
+                        element.dataset.twinCallout
+                    );
+                }
+            );
+        }
+    );
+}
+
+
+function renderTwinKpis(
+    state
+) {
+    const health =
+        Number(
+            state.digital_twin.health
+            || 0
+        );
+
+    const stateName =
+        String(
+            state.digital_twin.state
+            || "Unknown"
+        );
+
+    const healthGauge =
+        $("#twinHealthGauge");
+
+    if (healthGauge) {
+        healthGauge.style.setProperty(
+            "--health",
+            `${Math.max(0, Math.min(100, health)) * 3.6}deg`
+        );
+
+        healthGauge.dataset.state =
+            stateName.toLowerCase();
+    }
+
+    if ($("#twinHealthValue")) {
+        $("#twinHealthValue").textContent =
+            `${health.toFixed(0)}%`;
+    }
+
+    if ($("#twinHealthState")) {
+        $("#twinHealthState").textContent =
+            stateName;
+    }
+
+    const limiting =
+        limitingRulComponent(
+            state
+        );
+
+    if ($("#twinRul")) {
+        $("#twinRul").textContent =
+            limiting
+                ? limiting.rul_label
+                : "—";
+    }
+
+    if ($("#twinRulComponent")) {
+        $("#twinRulComponent").textContent =
+            limiting
+                ? `Limiting: ${limiting.name}`
+                : "Component —";
+    }
+
+    const reconstruction =
+        state.edge.reconstruction
+        || {};
+
+    if ($("#twinAnomaly")) {
+        $("#twinAnomaly").textContent =
+            Number(
+                state.edge.anomaly_score
+                || 0
+            )
+            .toFixed(3);
+    }
+
+    if ($("#twinRecon")) {
+        $("#twinRecon").textContent =
+            Number(
+                reconstruction.error
+                || 0
+            )
+            .toFixed(4);
+    }
+
+    if ($("#twinThreshold")) {
+        $("#twinThreshold").textContent =
+            Number(
+                reconstruction.threshold
+                || 0
+            )
+            .toFixed(4);
+    }
+
+    if ($("#twinModel")) {
+        $("#twinModel").textContent =
+            state.edge.model_version
+            || "—";
+    }
+
+    renderTwinOperatingParameters(
+        state
+    );
+}
+
+
+function renderTwinOperatingParameters(
+    state
+) {
+    const container =
+        $("#twinOperatingParams");
+
+    if (!container) {
+        return;
+    }
+
+    const requested =
+        [
+            "speed",
+            "pressure",
+            "temperature",
+            "vibration",
+            "current",
+            "voltage",
+        ];
+
+    const rows =
+        requested
+        .map(
+            (signal) =>
+                getFirstOnlineSensorBySignal(
+                    state,
+                    signal
+                )
+        )
+        .filter(Boolean)
+        .slice(0, 6);
+
+    container.innerHTML =
+        rows.length
+            ? rows.map(
+                (sensor) => `
+                <div class="operating-param-row">
+                    <span class="param-icon">
+                        ${sensor.signal === "vibration" ? "〰" :
+                          sensor.signal === "temperature" ? "♨" :
+                          sensor.signal === "pressure" ? "◉" :
+                          sensor.signal === "speed" ? "⟳" :
+                          sensor.signal === "current" ? "ϟ" :
+                          "⌁"}
+                    </span>
+
+                    <span class="param-name">
+                        ${sensor.name}
+                    </span>
+
+                    <strong>
+                        ${sensor.value}
+                        ${sensor.unit}
+                    </strong>
+
+                    <i class="param-live"></i>
+                </div>
+                `
+            ).join("")
+            : `
+                <div class="waiting-result">
+                    No live operating values.
+                </div>
+            `;
+}
+
+
+function renderTwinRuntimeStrip(
+    state
+) {
+    const speed =
+        getFirstOnlineSensorBySignal(
+            state,
+            "speed"
+        );
+
+    const pressure =
+        getFirstOnlineSensorBySignal(
+            state,
+            "pressure"
+        );
+
+    if ($("#twinRuntimeMode")) {
+        $("#twinRuntimeMode").textContent =
+            state.digital_twin.operating_mode
+            || "Industrial operation";
+    }
+
+    if ($("#twinRuntimeSpeed")) {
+        $("#twinRuntimeSpeed").textContent =
+            speed
+                ? `${speed.value} ${speed.unit}`
+                : "Speed —";
+    }
+
+    if ($("#twinRuntimePressure")) {
+        $("#twinRuntimePressure").textContent =
+            pressure
+                ? `${pressure.value} ${pressure.unit}`
+                : "Pressure —";
+    }
+}
+
+
+function renderTwinSparkline(
+    state
+) {
+    const svg =
+        $("#twinSparkline");
+
+    if (!svg) {
+        return;
+    }
+
+    const history =
+        (
+            state.edge.reconstruction
+            && state.edge.reconstruction.history
+        )
+            ? state.edge.reconstruction.history.slice(-45)
+            : [];
+
+    if (history.length < 2) {
+        svg.innerHTML = "";
+        return;
+    }
+
+    const width = 300;
+    const height = 90;
+    const left = 6;
+    const right = 6;
+    const top = 8;
+    const bottom = 8;
+
+    const maximum =
+        Math.max(
+            ...history.map(
+                (item) =>
+                    Math.max(
+                        Number(item.error || 0),
+                        Number(item.threshold || 0)
+                    )
+            ),
+            0.05
+        ) * 1.18;
+
+    const x =
+        (index) =>
+            left
+            + index
+            / (history.length - 1)
+            * (width - left - right);
+
+    const y =
+        (value) =>
+            top
+            + (
+                1
+                - Number(value) / maximum
+            )
+            * (height - top - bottom);
+
+    const errorPoints =
+        history.map(
+            (item, index) =>
+                `${x(index)},${y(item.error)}`
+        ).join(" ");
+
+    const thresholdPoints =
+        history.map(
+            (item, index) =>
+                `${x(index)},${y(item.threshold)}`
+        ).join(" ");
+
+    const latest =
+        history[
+            history.length - 1
+        ];
+
+    svg.innerHTML = `
+        <defs>
+            <linearGradient id="sparkAreaGradient" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#36cffa" stop-opacity=".35"/>
+                <stop offset="100%" stop-color="#36cffa" stop-opacity="0"/>
+            </linearGradient>
+        </defs>
+
+        <polyline
+            points="${thresholdPoints}"
+            fill="none"
+            stroke="#ffc342"
+            stroke-width="2"
+            stroke-dasharray="6 5"
+        />
+
+        <polyline
+            points="${errorPoints}"
+            fill="none"
+            stroke="#36cffa"
+            stroke-width="3"
+            filter="drop-shadow(0 0 5px #36cffaaa)"
+        />
+
+        <circle
+            cx="${x(history.length - 1)}"
+            cy="${y(latest.error)}"
+            r="4.5"
+            fill="${
+                latest.is_anomaly
+                    ? "#ff4d5f"
+                    : "#45d38b"
+            }"
+        />
+    `;
 }
 
 
