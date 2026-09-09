@@ -11,7 +11,7 @@
 
 A real-time research demonstrator of an **intelligent, explainable, and human-centred Cyber-Physical System (CPS)** for predictive maintenance in **Industry 4.0 and Industry 5.0** environments.
 
-The prototype integrates industrial-asset simulation, sensor acquisition, local preprocessing, Edge AI, anomaly detection, reconstruction-error monitoring, degradation estimation, Digital Twin representation, Explainable AI (XAI), online adaptation, transfer learning, Remaining Useful Life (RUL), human-in-the-loop interaction, multilingual natural-language communication, and voice-based critical maintenance alerts.
+The prototype integrates industrial-asset simulation, machine-specific sensor acquisition, operational-state monitoring, local preprocessing, Edge AI, anomaly detection, reconstruction-error monitoring, degradation estimation, realistic Digital Twin representation, Explainable AI (XAI), online adaptation, transfer learning, Remaining Useful Life (RUL), human-in-the-loop interaction, multilingual natural-language communication, voice-based critical maintenance alerts, and persistent event logging.
 
 ---
 
@@ -21,7 +21,8 @@ The prototype integrates industrial-asset simulation, sensor acquisition, local 
 - [Research Context](#research-context)
 - [System Architecture](#system-architecture)
 - [Industrial Assets](#industrial-assets)
-- [Main Capabilities](#main-capabilities)
+- [Machine-Specific Sensors & Operational States](#machine-specific-sensors--operational-states)
+- [Random Sensor-Fault Injection](#random-sensor-fault-injection)
 - [Anomaly Detection and Reconstruction Error](#anomaly-detection-and-reconstruction-error)
 - [Digital Twin](#digital-twin)
 - [Explainable AI](#explainable-ai)
@@ -31,6 +32,7 @@ The prototype integrates industrial-asset simulation, sensor acquisition, local 
 - [Multilingual Voice](#multilingual-voice)
 - [Online Learning](#online-learning)
 - [Transfer Learning](#transfer-learning)
+- [Central Event Logging](#central-event-logging)
 - [Real-Time Communication](#real-time-communication)
 - [Technology Stack](#technology-stack)
 - [Project Structure](#project-structure)
@@ -167,36 +169,173 @@ Examples include:
 
 ---
 
-# Main Capabilities
+# Machine-Specific Sensors & Operational States
 
-## Real-Time Industrial Simulation
+The demonstrator now identifies the four industrial assets as distinct machine subsystems, each with its own physical instrumentation and operational state. The sensor layer is therefore no longer limited to temperature measurements.
 
-The simulation engine continuously produces telemetry for all monitored machines.
+## M-01 — Centrifugal Pump
 
-Abnormal conditions can be injected during execution, including:
+### Main Sensors
 
-- bearing degradation;
-- motor overload;
-- voltage deviation;
-- pressure loss;
-- communication failure;
-- synchronization problems.
+- Suction pressure
+- Discharge pressure
+- Flow rate
+- Bearing temperature
+- Bearing vibration
+- Motor current
+- Pump shaft speed
+- Seal leakage / seal condition
+- Cooling temperature
 
-## Sensor and Connectivity Monitoring
+### Operational State
 
-For each selected machine, the interface displays:
+- Running / Stopped
+- In operation / Idle
+- Rotating / Stopped
+- Load %
+- Pump efficiency %
+- Cavitation risk
+- Process flow
+- Last start
+- Last stop
+- Runtime hours
+- Start / stop count
+- Stop reason
+- Recent operational events
 
-- sensor ID;
-- sensor name;
+---
+
+## M-02 — Electric Motor
+
+### Main Sensors
+
+- Stator temperature
+- Rotor temperature
+- Bearing temperature
+- Motor current
+- Line voltage
+- Active power
+- Rotor speed
+- Motor / bearing vibration
+- Cooling fan status
+- Insulation / thermal stress indicator
+
+### Operational State
+
+- Running / Stopped
+- In motion / Stopped
+- Load %
+- Overload state
+- Thermal condition
+- Active power
+- Cooling-fan state
+- Start / stop count
+- Last start
+- Last stop
+- Runtime hours
+- Recent operational events
+
+---
+
+## M-03 — Industrial Gearbox
+
+### Main Sensors
+
+- Input speed
+- Output speed
+- Oil temperature
+- Oil pressure
+- Gear vibration
+- Bearing vibration
+- Torque estimate
+- Lubrication condition
+- Gear-mesh anomaly indicator
+- Metal-particle / wear indicator
+
+### Operational State
+
+- Running / Stopped
+- Load-transmission state
+- Lubrication OK / Low
+- Mechanical-wear level
+- Efficiency loss %
+- Shock / abnormal behaviour
+- Torque
+- Last start
+- Last stop
+- Runtime hours
+- Recent operational events
+
+---
+
+## M-04 — Air Compressor
+
+### Main Sensors
+
+- Compression pressure
+- Air outlet pressure
+- Air temperature
+- Drive motor temperature
+- Bearing temperature
+- Motor current
+- Shaft speed
+- Vibration
+- Cooler outlet temperature
+- Tank / air-circuit pressure
+
+### Operational State
+
+- Running / Stopped
+- Compressing / Idle
+- In motion / Stopped
+- Load %
+- Air-demand level
+- Pressure stability
+- Overheating risk
+- Air flow
+- Runtime hours
+- Stop classification
+- Last start
+- Last stop
+- Recent operational events
+
+---
+
+## Realistic Sensor & Connectivity Monitoring
+
+For the selected asset, the frontend renders machine-specific sensor devices rather than generic circular nodes. The live sensor monitor exposes:
+
+- sensor ID and name;
+- sensor type;
 - associated component;
-- current measurement;
-- engineering unit;
-- connectivity state;
+- live value and engineering unit;
+- online / offline state;
 - latency;
 - signal quality;
-- synchronization information.
+- synchronization status;
+- animated Sensor → Edge telemetry flow.
 
-Animated flows illustrate sensor communication with the Edge layer.
+The current visual families include vibration sensors, temperature probes, pressure transducers, current and voltage transducers, RPM/proximity sensors, flow meters, leakage/seal-condition sensors, power and torque transducers, lubrication-condition sensors, and wear/particle indicators.
+
+The **Operational State & Asset Events** panel complements the sensor view with variables that are not produced by a single physical sensor, such as machine running state, movement, load, runtime, start/stop count, last start, last stop, stop reason, and recent events.
+
+---
+
+# Random Sensor-Fault Injection
+
+The **Sensor fault** scenario uses randomized multi-sensor failure injection instead of always disabling the same sensor.
+
+Current demonstrator distribution:
+
+```text
+55% → 1 affected sensor
+30% → 2 affected sensors
+15% → 3 affected sensors
+```
+
+Affected sensors become unavailable, stop transmitting simulated packets, show increased latency and reduced signal quality, and are recorded in the event log. The system attempts to avoid repeating exactly the same sensor selection on consecutive injections whenever another valid selection exists.
+
+The `Reset` scenario restores normal sensor operation.
 
 ---
 
@@ -611,6 +750,90 @@ This provides the basis for a future full model registry.
 
 ---
 
+# Central Event Logging
+
+The current prototype includes a centralized event logger for auditability, debugging, and research traceability.
+
+Runtime logs are organized automatically by local calendar date:
+
+```text
+logs/
+└── YYYY-MM-DD/
+    ├── events.log
+    ├── events.jsonl
+    └── events.html
+```
+
+For example:
+
+```text
+logs/
+└── 2026-09-09/
+    ├── events.log
+    ├── events.jsonl
+    └── events.html
+```
+
+## Log Levels and Colours
+
+| Level | Meaning | Colour |
+|---|---|---|
+| `HEALTH` | Healthy / restored state | Green |
+| `INFO` | Normal system activity | Cyan |
+| `WARNING` | Warning condition | Yellow |
+| `DEGRADED` | Degraded machine condition | Orange |
+| `CRITICAL` | Critical condition | Red |
+| `ERROR` | Runtime / integration failure | Magenta |
+
+The logger records significant transitions instead of writing a new disk event every simulation second. A periodic health snapshot is also generated.
+
+Automatically logged events include:
+
+- application startup and shutdown;
+- machine health snapshots;
+- Healthy / Warning / Degraded / Critical transitions;
+- new and cleared alarms;
+- alarm acknowledgement;
+- sensors offline and restored;
+- low signal quality;
+- multiple simultaneous sensor failures;
+- Running / Idle / Stopped transitions;
+- reconstruction error crossing or returning below the threshold;
+- critical stop requests and deadline changes;
+- online-learning phase changes;
+- model-version changes;
+- transfer-learning phases and decisions;
+- scenario injection;
+- operator feedback;
+- Human-Machine chat requests;
+- Groq errors;
+- ElevenLabs TTS requests and errors;
+- WebSocket connection/disconnection;
+- HTTP requests and failures.
+
+### Browser Event Dashboard
+
+```text
+http://localhost:8000/logs
+```
+
+### Structured Log APIs
+
+```text
+GET /api/logs
+GET /api/logs?level=CRITICAL
+GET /api/logs?level=WARNING&asset_id=M-04
+GET /api/logs/dates
+```
+
+Docker persistence is provided through:
+
+```text
+./logs -> /app/logs
+```
+
+---
+
 # Real-Time Communication
 
 Machine-state updates are transmitted to the browser through WebSockets.
@@ -646,6 +869,7 @@ Browser
    │
    ├── Digital Twin
    ├── Sensor Monitor
+   ├── Operational State & Asset Events
    ├── Alarm Panel
    ├── Reconstruction Monitor
    ├── Online Learning
@@ -660,6 +884,7 @@ FastAPI
    ├── Online-learning lifecycle
    ├── Transfer-learning lifecycle
    ├── SQLite persistence
+   ├── Central event logger
    ├── Groq integration
    └── ElevenLabs integration
 ```
@@ -696,10 +921,15 @@ This is an **integrated CPS demonstrator with distributed-ready architecture**, 
 - Speech Recognition API
 - Speech Synthesis API
 
-## Deployment
+## Deployment & Observability
 
 - Docker
 - Docker Compose
+- persistent host volumes
+- structured text logs
+- JSON Lines logs
+- HTML event dashboard
+- colour-coded terminal logging
 
 ---
 
@@ -709,13 +939,20 @@ This is an **integrated CPS demonstrator with distributed-ready architecture**, 
 pdm-cps-live-demo/
 │
 ├── app/
+│   ├── __init__.py
 │   ├── main.py
 │   ├── schemas.py
 │   ├── simulator.py
+│   ├── event_logger.py
 │   │
 │   ├── static/
 │   │   ├── app.js
-│   │   └── styles.css
+│   │   ├── styles.css
+│   │   └── twins/
+│   │       ├── pump.png
+│   │       ├── motor.png
+│   │       ├── gearbox.png
+│   │       └── compressor.png
 │   │
 │   └── templates/
 │       └── index.html
@@ -723,12 +960,19 @@ pdm-cps-live-demo/
 ├── data/
 │   └── demo.db
 │
+├── logs/
+│   └── YYYY-MM-DD/
+│       ├── events.log
+│       ├── events.jsonl
+│       └── events.html
+│
 ├── .env
 ├── .env.example
 ├── .gitignore
 ├── .dockerignore
 ├── Dockerfile
 ├── docker-compose.yml
+├── docker-compose.override.yml
 ├── requirements.txt
 └── README.md
 ```
@@ -864,6 +1108,12 @@ Open:
 http://127.0.0.1:8000
 ```
 
+Event dashboard:
+
+```text
+http://127.0.0.1:8000/logs
+```
+
 ---
 
 # Docker Deployment
@@ -938,6 +1188,14 @@ mounted into:
 
 This prevents SQLite runtime data from being lost when the application container is recreated.
 
+Runtime event logs are persisted through:
+
+```text
+./logs -> /app/logs
+```
+
+This preserves the event history across container rebuilds.
+
 ---
 
 # API Endpoints
@@ -952,6 +1210,9 @@ Main application endpoints include:
 | `POST` | `/api/chat` | Human-Machine natural-language interaction |
 | `POST` | `/api/tts` | Generate neural speech |
 | `POST` | `/api/transfer` | Start transfer-learning workflow |
+| `GET` | `/api/logs` | Retrieve recent structured events |
+| `GET` | `/api/logs/dates` | List available event-log dates |
+| `GET` | `/logs` | Open the colour-coded HTML event dashboard |
 | `WS` | `/ws` | Real-time machine-state stream |
 
 ---
@@ -986,22 +1247,28 @@ xdg-open /tmp/tts_pt.mp3
 
 A suggested presentation sequence is:
 
+```text
 1. Select an industrial asset.
-2. Observe real-time sensor telemetry.
-3. Show sensor connectivity and synchronization.
-4. Observe reconstruction error and anomaly threshold.
-5. Inject an abnormal operating condition.
-6. Observe anomaly detection and severity.
-7. Inspect XAI evidence.
-8. Inspect the affected Digital Twin component.
-9. Show degradation and RUL.
-10. Trigger a critical condition.
-11. Demonstrate automatic critical voice alert.
-12. Show the controlled-shutdown countdown.
-13. Ask the machine questions using natural language.
-14. Change the operator language and demonstrate multilingual interaction.
-15. Observe online adaptation.
-16. Run transfer learning across assets.
+2. Inspect the realistic Digital Twin.
+3. Inspect the identified physical subsystems.
+4. Observe machine-specific sensors and connectivity.
+5. Show Running / Idle / Stopped state.
+6. Show load, runtime, last start/stop and recent events.
+7. Observe reconstruction error and anomaly threshold.
+8. Inject an abnormal operating condition.
+9. Observe anomaly detection and XAI evidence.
+10. Inspect the affected Digital Twin component.
+11. Show degradation and RUL.
+12. Inject Sensor fault and observe a random 1–3 sensor failure episode.
+13. Trigger a critical condition.
+14. Demonstrate the automatic critical voice alarm.
+15. Show the controlled-shutdown countdown.
+16. Ask the machine questions using natural language.
+17. Demonstrate multilingual interaction.
+18. Observe online adaptation.
+19. Run transfer learning across assets.
+20. Open /logs and show the recorded event history.
+```
 
 ---
 
@@ -1009,10 +1276,16 @@ A suggested presentation sequence is:
 
 ## Implemented
 
-- ✅ multi-asset industrial simulation;
-- ✅ heterogeneous machine-specific sensors;
-- ✅ real-time telemetry;
+- ✅ four heterogeneous industrial assets;
+- ✅ machine-specific physical subsystems;
+- ✅ machine-specific sensor sets;
+- ✅ realistic sensor visualizations;
+- ✅ operational Running / Idle / Stopped states;
+- ✅ load monitoring;
+- ✅ runtime and start/stop tracking;
+- ✅ recent operational events;
 - ✅ sensor connectivity monitoring;
+- ✅ randomized 1–3 sensor-fault injection;
 - ✅ synchronization monitoring;
 - ✅ local preprocessing;
 - ✅ Edge AI logic;
@@ -1020,17 +1293,17 @@ A suggested presentation sequence is:
 - ✅ reconstruction error and threshold;
 - ✅ anomaly detection;
 - ✅ degradation monitoring;
-- ✅ component-level Digital Twin;
+- ✅ realistic component-level Digital Twin;
 - ✅ XAI evidence;
 - ✅ component health;
 - ✅ Remaining Useful Life;
-- ✅ warning, degraded, and critical states;
+- ✅ Warning / Degraded / Critical states;
 - ✅ persistent critical episodes;
 - ✅ controlled-shutdown policy;
 - ✅ automatic critical voice alarm;
 - ✅ WebSocket real-time communication;
 - ✅ Groq natural-language interface;
-- ✅ ElevenLabs neural TTS integration;
+- ✅ ElevenLabs neural TTS;
 - ✅ Web Speech fallback;
 - ✅ multilingual interaction;
 - ✅ European Portuguese (`pt-PT`);
@@ -1040,7 +1313,11 @@ A suggested presentation sequence is:
 - ✅ transfer learning;
 - ✅ negative-transfer detection;
 - ✅ SQLite persistence;
-- ✅ Docker deployment support.
+- ✅ structured event logging;
+- ✅ date/time-organized event history;
+- ✅ colour-coded HEALTH / WARNING / DEGRADED / CRITICAL / ERROR logs;
+- ✅ browser event-log dashboard;
+- ✅ Docker deployment and persistent data/log volumes.
 
 ---
 
@@ -1097,6 +1374,8 @@ __pycache__/
 data/*.db
 *.sqlite
 *.sqlite3
+
+logs/
 ```
 
 Only `.env.example` should be committed.
@@ -1128,6 +1407,14 @@ Deployment in a real industrial environment requires:
 - cybersecurity controls;
 - industrial safety requirements;
 - appropriate engineering certification.
+
+---
+
+# Copyright
+
+```text
+© @Leonel Olimpio Silima — PhD Research Proposal — 2026
+```
 
 ---
 

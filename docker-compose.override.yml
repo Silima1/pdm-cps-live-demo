@@ -1,0 +1,4 @@
+services:
+  pdm-live-demo:
+    volumes:
+      - ./logs:/app/logs

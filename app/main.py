@@ -24,6 +24,7 @@ from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from groq import Groq
 
+from app.event_logger import EventLogger
 from app.schemas import (
     ChatRequest,
     ChatResponse,
@@ -45,6 +46,7 @@ ENV_PATH = BASE_DIR / ".env"
 load_dotenv(dotenv_path=ENV_PATH)
 
 DB_PATH = BASE_DIR / "data" / "demo.db"
+LOG_DIR = BASE_DIR / "logs"
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
 GROQ_MODEL = os.getenv("GROQ_MODEL", "").strip() or "qwen/qwen3.6-27b"
@@ -85,6 +87,10 @@ LANGUAGE_LABELS = {
 }
 
 ENGINE = SimulationEngine(DB_PATH)
+EVENT_LOGGER = EventLogger(
+    LOG_DIR,
+    health_interval_seconds=30.0,
+)
 WEBSOCKET_CLIENTS: list[WebSocket] = []
 
 
@@ -247,6 +253,11 @@ async def simulation_loop() -> None:
     while True:
         try:
             states = ENGINE.step()
+
+            EVENT_LOGGER.observe_states(
+                states
+            )
+
             dead_clients: list[WebSocket] = []
 
             for websocket in list(WEBSOCKET_CLIENTS):
@@ -268,6 +279,16 @@ async def simulation_loop() -> None:
             raise
 
         except Exception as exc:
+            EVENT_LOGGER.emit(
+                "ERROR",
+                "SIMULATION",
+                (
+                    f"{type(exc).__name__}: "
+                    f"{exc}"
+                ),
+                event_type="SIMULATION_ENGINE_ERROR",
+            )
+
             print()
             print("=" * 72)
             print("[SIMULATION ENGINE ERROR]")
@@ -288,6 +309,24 @@ async def lifespan(_: FastAPI):
     init_db()
     initial_states = ENGINE.step()
 
+    EVENT_LOGGER.emit(
+        "INFO",
+        "SYSTEM",
+        "PDM CPS demonstrator starting.",
+        event_type="APPLICATION_STARTUP",
+        details={
+            "assets": list(
+                initial_states.keys()
+            ),
+            "groq_model": GROQ_MODEL,
+            "elevenlabs_model": ELEVENLABS_MODEL,
+        },
+    )
+
+    EVENT_LOGGER.observe_states(
+        initial_states
+    )
+
     print()
     print("[SIMULATION] Initial state ready:")
     for asset_id in initial_states:
@@ -307,6 +346,13 @@ async def lifespan(_: FastAPI):
     try:
         yield
     finally:
+        EVENT_LOGGER.emit(
+            "INFO",
+            "SYSTEM",
+            "PDM CPS demonstrator shutting down.",
+            event_type="APPLICATION_SHUTDOWN",
+        )
+
         task.cancel()
         try:
             await task
@@ -320,7 +366,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="Industry 4.0 / Industry 5.0 Predictive Maintenance CPS Demonstrator",
-    version="6.11.0",
+    version="6.12.0",
     lifespan=lifespan,
 )
 
@@ -332,15 +378,78 @@ app.mount(
 
 
 @app.middleware("http")
-async def disable_static_cache(request, call_next):
-    response = await call_next(request)
+async def request_audit_and_static_cache(
+    request,
+    call_next,
+):
+    started = time.perf_counter()
 
-    if request.url.path.startswith("/static/"):
-        response.headers["Cache-Control"] = (
-            "no-store, no-cache, must-revalidate, max-age=0"
+    try:
+        response = await call_next(
+            request
         )
-        response.headers["Pragma"] = "no-cache"
-        response.headers["Expires"] = "0"
+
+    except Exception as exc:
+        duration_ms = (
+            time.perf_counter()
+            - started
+        ) * 1000.0
+
+        EVENT_LOGGER.emit(
+            "ERROR",
+            "HTTP",
+            (
+                f"{request.method} "
+                f"{request.url.path} failed: "
+                f"{type(exc).__name__}: {exc}"
+            ),
+            event_type="HTTP_EXCEPTION",
+            details={
+                "method": request.method,
+                "path": request.url.path,
+                "duration_ms": round(
+                    duration_ms,
+                    2,
+                ),
+            },
+        )
+
+        raise
+
+    duration_ms = (
+        time.perf_counter()
+        - started
+    ) * 1000.0
+
+    EVENT_LOGGER.http(
+        method=request.method,
+        path=request.url.path,
+        status_code=response.status_code,
+        duration_ms=duration_ms,
+        client=(
+            request.client.host
+            if request.client
+            else None
+        ),
+    )
+
+    if request.url.path.startswith(
+        "/static/"
+    ):
+        response.headers[
+            "Cache-Control"
+        ] = (
+            "no-store, no-cache, "
+            "must-revalidate, max-age=0"
+        )
+
+        response.headers[
+            "Pragma"
+        ] = "no-cache"
+
+        response.headers[
+            "Expires"
+        ] = "0"
 
     return response
 
@@ -354,6 +463,38 @@ async def index():
     return (
         BASE_DIR / "app" / "templates" / "index.html"
     ).read_text(encoding="utf-8")
+
+
+@app.get("/logs", response_class=HTMLResponse)
+async def event_log_dashboard(
+    date: str | None = None,
+):
+    return EVENT_LOGGER.render_html(
+        date=date,
+        limit=2000,
+    )
+
+
+@app.get("/api/logs")
+async def recent_event_logs(
+    limit: int = 200,
+    level: str | None = None,
+    asset_id: str | None = None,
+):
+    return {
+        "events": EVENT_LOGGER.recent(
+            limit=limit,
+            level=level,
+            asset_id=asset_id,
+        )
+    }
+
+
+@app.get("/api/logs/dates")
+async def event_log_dates():
+    return {
+        "dates": EVENT_LOGGER.available_dates()
+    }
 
 
 # ============================================================
@@ -439,6 +580,16 @@ async def acknowledge_alarm(alarm_id: str):
 
         connection.commit()
 
+    EVENT_LOGGER.emit(
+        "INFO",
+        "ALARM",
+        f"Alarm acknowledged: {alarm_id}.",
+        event_type="ALARM_ACKNOWLEDGED",
+        details={
+            "alarm_id": alarm_id,
+        },
+    )
+
     return {"ok": True}
 
 
@@ -491,6 +642,30 @@ async def inject_scenario(request: InjectRequest):
 
         asset.scenario_strength = 1.0
 
+    scenario_level = (
+        "HEALTH"
+        if request.scenario == "normal"
+        else "WARNING"
+    )
+
+    EVENT_LOGGER.emit(
+        scenario_level,
+        "SCENARIO",
+        (
+            f"Scenario injected: "
+            f"{request.scenario}."
+        ),
+        asset_id=request.asset_id,
+        event_type="SCENARIO_INJECTION",
+        details={
+            "scenario": request.scenario,
+            "affected_sensors": affected_sensors,
+            "affected_sensor_count": len(
+                affected_sensors
+            ),
+        },
+    )
+
     return {
         "ok": True,
         "asset_id": request.asset_id,
@@ -515,6 +690,23 @@ async def start_transfer(request: TransferRequest):
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    EVENT_LOGGER.emit(
+        "INFO",
+        "TRANSFER_LEARNING",
+        (
+            f"Transfer started "
+            f"{request.source_asset} "
+            f"-> {request.target_asset}."
+        ),
+        asset_id=request.target_asset,
+        event_type="TRANSFER_STARTED",
+        details={
+            "source_asset": request.source_asset,
+            "target_asset": request.target_asset,
+            "job": job,
+        },
+    )
 
     return {"ok": True, "job": job}
 
@@ -542,6 +734,22 @@ async def register_feedback(request: FeedbackRequest):
             ),
         )
         connection.commit()
+
+    EVENT_LOGGER.emit(
+        "INFO",
+        "HUMAN_FEEDBACK",
+        (
+            f"Operator feedback registered: "
+            f"{request.action}."
+        ),
+        asset_id=request.asset_id,
+        event_type="HUMAN_FEEDBACK",
+        details={
+            "alarm_id": request.alarm_id,
+            "action": request.action,
+            "note": request.note,
+        },
+    )
 
     return {"ok": True}
 
@@ -1501,6 +1709,18 @@ def call_groq_json(complete_prompt: str) -> dict[str, Any]:
 
 @app.post("/api/chat", response_model=ChatResponse)
 async def chat_with_machine(request: ChatRequest):
+    EVENT_LOGGER.emit(
+        "INFO",
+        "HUMAN_MACHINE",
+        "Operator question received.",
+        asset_id=request.asset_id,
+        event_type="CHAT_REQUEST",
+        details={
+            "language": request.language,
+            "question": request.question[:500],
+        },
+    )
+
     if request.asset_id not in ENGINE.assets:
         raise HTTPException(status_code=404, detail="Unknown asset")
 
@@ -1650,6 +1870,21 @@ Return exactly one JSON object:
         )
 
     except Exception as exc:
+        EVENT_LOGGER.emit(
+            "ERROR",
+            "HUMAN_MACHINE",
+            (
+                f"Groq chat failed: "
+                f"{type(exc).__name__}: {exc}"
+            ),
+            asset_id=request.asset_id,
+            event_type="GROQ_CHAT_ERROR",
+            details={
+                "model": GROQ_MODEL,
+                "language": request.language,
+            },
+        )
+
         print()
         print("=" * 72)
         print("[GROQ CHAT ERROR]")
@@ -1675,6 +1910,26 @@ Return exactly one JSON object:
 
 @app.post("/api/tts")
 async def text_to_speech(request: TTSRequest):
+    EVENT_LOGGER.emit(
+        (
+            "CRITICAL"
+            if request.style == "critical"
+            else "INFO"
+        ),
+        "VOICE",
+        (
+            "Critical voice alarm requested."
+            if request.style == "critical"
+            else "Voice response requested."
+        ),
+        event_type="TTS_REQUEST",
+        details={
+            "language": request.language,
+            "style": request.style,
+            "text_preview": request.text[:240],
+        },
+    )
+
     """Generate neural speech with ElevenLabs.
 
     The API key never leaves the backend. The frontend receives only audio.
@@ -1747,6 +2002,20 @@ async def text_to_speech(request: TTSRequest):
             )
 
     except httpx.HTTPError as exc:
+        EVENT_LOGGER.emit(
+            "ERROR",
+            "VOICE",
+            (
+                f"ElevenLabs request failed: "
+                f"{type(exc).__name__}: {exc}"
+            ),
+            event_type="ELEVENLABS_TTS_ERROR",
+            details={
+                "language": locale,
+                "model": ELEVENLABS_MODEL,
+            },
+        )
+
         print()
         print("=" * 72)
         print("[ELEVENLABS TTS ERROR]")
@@ -1763,6 +2032,22 @@ async def text_to_speech(request: TTSRequest):
     if response.status_code != 200:
         error_text = response.text[:800]
 
+        EVENT_LOGGER.emit(
+            "ERROR",
+            "VOICE",
+            (
+                f"ElevenLabs returned "
+                f"HTTP {response.status_code}."
+            ),
+            event_type="ELEVENLABS_TTS_HTTP_ERROR",
+            details={
+                "status_code": response.status_code,
+                "language": locale,
+                "model": ELEVENLABS_MODEL,
+                "response": error_text,
+            },
+        )
+
         print()
         print("=" * 72)
         print("[ELEVENLABS TTS ERROR]")
@@ -1777,6 +2062,29 @@ async def text_to_speech(request: TTSRequest):
             status_code=503,
             detail="ElevenLabs TTS is currently unavailable.",
         )
+
+    EVENT_LOGGER.emit(
+        (
+            "CRITICAL"
+            if is_critical
+            else "INFO"
+        ),
+        "VOICE",
+        (
+            "Critical voice alarm generated."
+            if is_critical
+            else "Voice response generated."
+        ),
+        event_type="TTS_SUCCESS",
+        details={
+            "provider": "elevenlabs",
+            "language": locale,
+            "model": ELEVENLABS_MODEL,
+            "bytes": len(
+                response.content
+            ),
+        },
+    )
 
     return Response(
         content=response.content,
@@ -1798,6 +2106,18 @@ async def websocket_endpoint(websocket: WebSocket):
     await websocket.accept()
     WEBSOCKET_CLIENTS.append(websocket)
 
+    EVENT_LOGGER.emit(
+        "INFO",
+        "WEBSOCKET",
+        "Frontend WebSocket connected.",
+        event_type="WEBSOCKET_CONNECTED",
+        details={
+            "clients": len(
+                WEBSOCKET_CLIENTS
+            ),
+        },
+    )
+
     try:
         while True:
             await websocket.receive_text()
@@ -1805,6 +2125,18 @@ async def websocket_endpoint(websocket: WebSocket):
     except WebSocketDisconnect:
         if websocket in WEBSOCKET_CLIENTS:
             WEBSOCKET_CLIENTS.remove(websocket)
+
+        EVENT_LOGGER.emit(
+            "INFO",
+            "WEBSOCKET",
+            "Frontend WebSocket disconnected.",
+            event_type="WEBSOCKET_DISCONNECTED",
+            details={
+                "clients": len(
+                    WEBSOCKET_CLIENTS
+                ),
+            },
+        )
 
     except Exception:
         if websocket in WEBSOCKET_CLIENTS:
