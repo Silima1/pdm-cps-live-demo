@@ -2685,3 +2685,855 @@ button {
         inset: 28px 6px 52px;
     }
 }
+
+
+/* ============================================================
+   V6.9 REALISTIC SENSOR & CONNECTIVITY MONITOR
+   SENSOR SECTION ONLY — DIGITAL TWIN REMAINS UNCHANGED
+   ============================================================ */
+
+.sensor-layout {
+    grid-template-columns:
+        minmax(650px, 1.28fr)
+        minmax(480px, .92fr);
+    align-items: stretch;
+}
+
+.sensor-network {
+    position: relative;
+    min-height: 620px;
+    overflow: hidden;
+    background:
+        linear-gradient(
+            180deg,
+            rgba(4, 22, 35, .98),
+            rgba(1, 8, 14, .99)
+        );
+}
+
+.real-sensor-installation-view {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    isolation: isolate;
+    background:
+        radial-gradient(
+            circle at 50% 45%,
+            rgba(41, 151, 198, .17),
+            transparent 45%
+        ),
+        #020d15;
+}
+
+.sensor-machine-reference {
+    position: absolute;
+    z-index: -1;
+    inset: 32px 18px 62px;
+    width: calc(100% - 36px);
+    height: calc(100% - 94px);
+    object-fit: contain;
+    object-position: center;
+    opacity: .52;
+    filter:
+        saturate(.72)
+        brightness(.67)
+        contrast(1.08)
+        drop-shadow(
+            0 16px 25px
+            rgba(0, 0, 0, .55)
+        );
+    pointer-events: none;
+    user-select: none;
+}
+
+.sensor-installation-grid {
+    position: absolute;
+    z-index: -2;
+    inset: 0;
+    opacity: .10;
+    background-image:
+        linear-gradient(
+            rgba(52, 189, 241, .40)
+            1px,
+            transparent 1px
+        ),
+        linear-gradient(
+            90deg,
+            rgba(52, 189, 241, .40)
+            1px,
+            transparent 1px
+        );
+    background-size:
+        42px
+        42px;
+}
+
+.sensor-installation-heading {
+    position: absolute;
+    z-index: 5;
+    left: 12px;
+    top: 10px;
+    display: flex;
+    gap: 7px;
+    align-items: center;
+    padding: 6px 9px;
+    border: 1px solid #196187;
+    border-radius: 999px;
+    background:
+        rgba(2, 17, 28, .88);
+    backdrop-filter:
+        blur(7px);
+}
+
+.sensor-installation-heading span {
+    color: #4bd8ff;
+    font-size: 8px;
+    font-weight: 900;
+    letter-spacing: .09em;
+}
+
+.sensor-installation-heading b {
+    color: #eefaff;
+    font-size: 9px;
+}
+
+.sensor-installation-overlay {
+    position: absolute;
+    z-index: 3;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+.physical-sensor-cable {
+    fill: none;
+    stroke-width: 2.6;
+    stroke-linecap: round;
+    stroke-dasharray:
+        9
+        10;
+    opacity: .54;
+    animation:
+        sensorCableTravel
+        1.4s linear infinite;
+}
+
+.physical-sensor-cable.online {
+    stroke:
+        rgba(
+            58,
+            226,
+            181,
+            .64
+        );
+}
+
+.physical-sensor-cable.warning {
+    stroke:
+        rgba(
+            255,
+            195,
+            66,
+            .72
+        );
+}
+
+.physical-sensor-cable.offline {
+    stroke:
+        rgba(
+            255,
+            77,
+            95,
+            .72
+        );
+    stroke-dasharray:
+        16
+        12;
+    animation: none;
+}
+
+.sensor-data-packet {
+    fill:
+        var(
+            --packet-colour
+        );
+    filter:
+        url(
+            #sensorSignalGlow
+        );
+}
+
+.physical-sensor-device {
+    color:
+        var(
+            --sensor-colour
+        );
+    cursor: pointer;
+    filter:
+        url(
+            #sensorDeviceShadow
+        );
+    transform-box:
+        fill-box;
+    transform-origin:
+        center;
+    transition:
+        opacity .2s ease;
+}
+
+.physical-sensor-device:hover,
+.physical-sensor-device.sensor-focused-node {
+    filter:
+        url(
+            #sensorDeviceShadow
+        )
+        drop-shadow(
+            0 0 15px
+            var(
+                --sensor-colour
+            )
+        );
+}
+
+.physical-sensor-device.sensor-focused-node {
+    animation:
+        sensorFocusedPulse
+        1s ease-in-out
+        infinite;
+}
+
+.sensor-installation-halo {
+    fill:
+        rgba(
+            3,
+            18,
+            28,
+            .35
+        );
+    stroke:
+        var(
+            --sensor-colour
+        );
+    stroke-width: 2;
+    opacity: .48;
+    filter:
+        url(
+            #sensorSignalGlow
+        );
+    animation:
+        sensorHaloPulse
+        1.9s ease-out
+        infinite;
+}
+
+.physical-sensor-device.offline
+.sensor-installation-halo {
+    animation:
+        sensorOfflineBlink
+        1s ease-in-out
+        infinite;
+}
+
+.sensor-hardware-body {
+    filter:
+        url(
+            #sensorDeviceShadow
+        );
+}
+
+.sensor-metal-body {
+    fill:
+        url(
+            #sensorMetal
+        );
+    stroke:
+        rgba(
+            225,
+            246,
+            255,
+            .55
+        );
+    stroke-width: 1.1;
+}
+
+.sensor-metal-dark {
+    fill:
+        url(
+            #sensorDarkMetal
+        );
+    stroke:
+        rgba(
+            184,
+            219,
+            231,
+            .32
+        );
+    stroke-width: 1;
+}
+
+.sensor-probe {
+    fill:
+        #c9dbe2;
+    stroke:
+        #607a87;
+    stroke-width: 1;
+}
+
+.sensor-thread {
+    fill:
+        #8196a0;
+    stroke:
+        #d0e0e6;
+    stroke-width: .7;
+}
+
+.sensor-thread-lines {
+    fill: none;
+    stroke:
+        #273a44;
+    stroke-width: 1;
+}
+
+.sensor-connector {
+    fill:
+        #1c2c34;
+    stroke:
+        #78939f;
+    stroke-width: 1;
+}
+
+.sensor-cable-tail {
+    fill: none;
+    stroke:
+        #16252d;
+    stroke-width: 7;
+    stroke-linecap: round;
+}
+
+.sensor-vibration-core {
+    fill:
+        #0b1f29;
+    stroke:
+        #8fb4c3;
+    stroke-width: 2;
+}
+
+.sensor-device-led,
+.sensor-installation-led {
+    fill:
+        var(
+            --sensor-colour,
+            #45d38b
+        );
+    filter:
+        url(
+            #sensorSignalGlow
+        );
+}
+
+.sensor-current-clamp {
+    fill:
+        #152832;
+    stroke:
+        #a3bac4;
+    stroke-width: 2;
+}
+
+.sensor-voltage-module {
+    fill:
+        #253a46;
+    stroke:
+        #8aa8b6;
+    stroke-width: 1.4;
+}
+
+.sensor-voltage-display {
+    fill:
+        #07141c;
+    stroke:
+        #30c7f4;
+    stroke-width: 1;
+}
+
+.sensor-terminal {
+    fill:
+        #d3b968;
+    stroke:
+        #5b4815;
+    stroke-width: 1;
+}
+
+.sensor-installation-label rect {
+    fill:
+        rgba(
+            2,
+            14,
+            23,
+            .91
+        );
+    stroke:
+        var(
+            --sensor-colour
+        );
+    stroke-width: 1.2;
+}
+
+.sensor-installation-name {
+    fill:
+        #eaf8ff;
+    font-size: 9px;
+    font-weight: 900;
+    letter-spacing: .06em;
+}
+
+.sensor-installation-value {
+    fill:
+        var(
+            --sensor-colour
+        );
+    font-size: 8px;
+    font-weight: 700;
+}
+
+.edge-gateway-case {
+    fill:
+        url(
+            #sensorDarkMetal
+        );
+    stroke:
+        #4edaff;
+    stroke-width: 2.4;
+    filter:
+        url(
+            #sensorDeviceShadow
+        );
+}
+
+.edge-gateway-screen {
+    fill:
+        #04121d;
+    stroke:
+        #2c789b;
+    stroke-width: 1;
+}
+
+.edge-gateway-real-title {
+    fill:
+        #e8f8ff;
+    font-size: 10px;
+    font-weight: 900;
+}
+
+.edge-gateway-real-asset {
+    fill:
+        #55dcff;
+    font-size: 8px;
+    font-weight: 800;
+}
+
+.edge-gateway-real-led {
+    fill:
+        #45d38b;
+    filter:
+        url(
+            #sensorSignalGlow
+        );
+    animation:
+        pulse
+        .9s infinite;
+}
+
+.edge-antenna,
+.edge-wireless-wave {
+    fill: none;
+    stroke:
+        #5fdfff;
+    stroke-width: 2.3;
+    stroke-linecap: round;
+    opacity: .82;
+    filter:
+        url(
+            #sensorSignalGlow
+        );
+}
+
+.edge-wireless-wave {
+    animation:
+        wirelessPulse
+        1.35s ease-in-out
+        infinite;
+}
+
+.sensor-installation-footer {
+    position: absolute;
+    z-index: 6;
+    left: 12px;
+    right: 12px;
+    bottom: 9px;
+    display: flex;
+    gap: 12px;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    padding: 7px 9px;
+    border: 1px solid #194964;
+    border-radius: 7px;
+    background:
+        rgba(
+            2,
+            13,
+            21,
+            .90
+        );
+    color: #91b1c3;
+    font-size: 8px;
+    backdrop-filter:
+        blur(7px);
+}
+
+.sensor-live-dot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-right: 4px;
+    border-radius: 50%;
+    background:
+        #45d38b;
+    box-shadow:
+        0 0 7px
+        #45d38b;
+}
+
+/* Detailed realistic sensor list */
+
+.sensor-rows {
+    display: grid;
+    gap: 5px;
+    align-content: start;
+    max-height: 620px;
+    overflow-y: auto;
+    padding-right: 3px;
+}
+
+.realistic-sensor-row {
+    width: 100%;
+    min-height: 78px;
+    display: grid;
+    grid-template-columns:
+        minmax(230px, 1.65fr)
+        .70fr
+        .72fr
+        .78fr
+        .62fr
+        .88fr;
+    gap: 7px;
+    align-items: center;
+    padding: 7px 8px;
+    color: var(--text);
+    text-align: left;
+    border:
+        1px solid
+        #153e56;
+    border-radius: 8px;
+    background:
+        linear-gradient(
+            180deg,
+            #061827,
+            #03121d
+        );
+    transition:
+        border-color .2s ease,
+        transform .2s ease,
+        background .2s ease;
+}
+
+.realistic-sensor-row:hover {
+    transform:
+        translateX(-2px);
+    border-color:
+        #276b8d;
+    background:
+        linear-gradient(
+            180deg,
+            #082038,
+            #041522
+        );
+}
+
+.realistic-sensor-row.offline {
+    border-color:
+        rgba(
+            255,
+            77,
+            95,
+            .48
+        );
+}
+
+.realistic-sensor-row.warning {
+    border-color:
+        rgba(
+            255,
+            195,
+            66,
+            .40
+        );
+}
+
+.sensor-device-cell {
+    display: grid;
+    grid-template-columns:
+        64px
+        minmax(0, 1fr);
+    gap: 7px;
+    align-items: center;
+}
+
+.sensor-device-thumbnail {
+    width: 58px;
+    height: 58px;
+    overflow: visible;
+    border:
+        1px solid
+        #1b506c;
+    border-radius: 9px;
+    background:
+        radial-gradient(
+            circle,
+            #0c3145,
+            #020d15 75%
+        );
+    filter:
+        drop-shadow(
+            0 6px 8px
+            rgba(
+                0,
+                0,
+                0,
+                .35
+            )
+        );
+}
+
+.sensor-device-thumbnail.offline {
+    border-color:
+        #983543;
+    filter:
+        grayscale(.30)
+        drop-shadow(
+            0 0 6px
+            rgba(
+                255,
+                77,
+                95,
+                .22
+            )
+        );
+}
+
+.sensor-mini-hardware
+.sensor-metal-body {
+    fill:
+        #7897a5;
+}
+
+.sensor-mini-hardware
+.sensor-device-led {
+    fill:
+        #45d38b;
+}
+
+.sensor-device-thumbnail.offline
+.sensor-device-led {
+    fill:
+        #ff4d5f;
+}
+
+.sensor-identity {
+    min-width: 0;
+}
+
+.sensor-identity b {
+    display: block;
+    overflow: hidden;
+    color:
+        #f1f9fd;
+    font-size: 10px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.sensor-identity small {
+    display: block;
+    margin-top: 2px;
+    color:
+        #688ba0;
+    font-size: 7.5px;
+}
+
+.sensor-identity em {
+    display: inline-block;
+    margin-top: 5px;
+    color:
+        #54cfee;
+    font-size: 7.5px;
+    font-style: normal;
+}
+
+.sensor-component-cell,
+.sensor-connectivity-cell,
+.sensor-value-cell {
+    font-size: 9px;
+}
+
+.sensor-value-cell {
+    color:
+        #eef9ff;
+    font-weight: 800;
+}
+
+.sensor-latency-cell small,
+.sensor-quality-cell small {
+    display: block;
+    margin-bottom: 3px;
+    color:
+        #6f91a6;
+    font-size: 7px;
+}
+
+.sensor-latency-cell b,
+.sensor-quality-cell b {
+    font-size: 8.5px;
+}
+
+.sensor-quality-track {
+    width: 100%;
+    height: 5px;
+    margin-bottom: 3px;
+    overflow: hidden;
+    border-radius: 99px;
+    background:
+        #01070b;
+}
+
+.sensor-quality-track i {
+    display: block;
+    height: 100%;
+    border-radius: 99px;
+    background:
+        linear-gradient(
+            90deg,
+            #37d0fb,
+            #45d38b
+        );
+}
+
+.sensor-focused {
+    border-color:
+        #37d0fb !important;
+    background:
+        linear-gradient(
+            180deg,
+            #0c3047,
+            #061d2c
+        ) !important;
+    box-shadow:
+        inset 4px 0
+        #37d0fb,
+        0 0 12px
+        rgba(
+            55,
+            208,
+            251,
+            .14
+        ) !important;
+}
+
+@keyframes sensorCableTravel {
+    to {
+        stroke-dashoffset:
+            -38;
+    }
+}
+
+@keyframes sensorHaloPulse {
+    0% {
+        transform:
+            scale(.72);
+        opacity:
+            .56;
+    }
+
+    100% {
+        transform:
+            scale(1.40);
+        opacity:
+            0;
+    }
+}
+
+@keyframes sensorOfflineBlink {
+    50% {
+        opacity:
+            .12;
+    }
+}
+
+@keyframes sensorFocusedPulse {
+    50% {
+        filter:
+            url(
+                #sensorDeviceShadow
+            )
+            drop-shadow(
+                0 0 23px
+                var(
+                    --sensor-colour
+                )
+            );
+    }
+}
+
+@keyframes wirelessPulse {
+    50% {
+        opacity:
+            .30;
+    }
+}
+
+@media (
+    max-width: 1400px
+) {
+    .sensor-layout {
+        grid-template-columns:
+            1fr;
+    }
+
+    .sensor-rows {
+        max-height:
+            none;
+    }
+}
+
+@media (
+    max-width: 900px
+) {
+    .sensor-network {
+        min-height:
+            520px;
+    }
+
+    .realistic-sensor-row {
+        grid-template-columns:
+            1.45fr
+            .72fr
+            .72fr;
+    }
+
+    .sensor-latency-cell,
+    .sensor-quality-cell {
+        display:
+            none;
+    }
+}
+

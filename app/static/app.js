@@ -2093,16 +2093,467 @@ function focusComponent(componentId) {
 
 
 // ============================================================
-// SENSORS
+// SENSORS — V6.9 REALISTIC INDUSTRIAL SENSOR INSTALLATION VIEW
 // ============================================================
 
-function renderSensors(state) {
+const SENSOR_SIGNAL_LABELS = {
+    vibration: "Vibration sensor",
+    temperature: "Temperature probe",
+    pressure: "Pressure transducer",
+    current: "Current transducer",
+    voltage: "Voltage transducer",
+    speed: "RPM / proximity sensor",
+};
+
+
+const SENSOR_SIGNAL_SHORT = {
+    vibration: "VIB",
+    temperature: "TEMP",
+    pressure: "PRESS",
+    current: "CURR",
+    voltage: "VOLT",
+    speed: "RPM",
+};
+
+
+const SENSOR_COMPONENT_OFFSETS = [
+    [0, 0],
+    [38, -27],
+    [-38, -27],
+    [38, 27],
+    [-38, 27],
+    [70, 0],
+    [-70, 0],
+];
+
+
+function sensorStatusClass(
+    sensor
+) {
+    if (!sensor.online) {
+        return "offline";
+    }
+
+    if (
+        Number(
+            sensor.signal_quality
+            || 0
+        ) < 65
+    ) {
+        return "warning";
+    }
+
+    return "online";
+}
+
+
+function sensorValueText(
+    sensor
+) {
+    return sensor.value === null
+        ? "No data"
+        : `${sensor.value} ${sensor.unit}`;
+}
+
+
+function sensorHardwareCore(
+    signal
+) {
+    // Industrial-device drawings use metallic gradients defined
+    // by the surrounding SVG. They are deliberately physical-looking
+    // rather than abstract circles.
+
+    if (
+        signal === "temperature"
+    ) {
+        return `
+            <rect
+                x="-8"
+                y="-25"
+                width="16"
+                height="27"
+                rx="5"
+                class="sensor-metal-body"
+            />
+
+            <polygon
+                points="-12,2 12,2 8,12 -8,12"
+                class="sensor-metal-dark"
+            />
+
+            <rect
+                x="-3"
+                y="12"
+                width="6"
+                height="31"
+                rx="3"
+                class="sensor-probe"
+            />
+
+            <path
+                d="M0 -25 C0 -40 10 -43 17 -48"
+                class="sensor-cable-tail"
+            />
+        `;
+    }
+
+    if (
+        signal === "pressure"
+    ) {
+        return `
+            <rect
+                x="-15"
+                y="-27"
+                width="30"
+                height="31"
+                rx="7"
+                class="sensor-metal-body"
+            />
+
+            <rect
+                x="-12"
+                y="-35"
+                width="24"
+                height="10"
+                rx="4"
+                class="sensor-connector"
+            />
+
+            <polygon
+                points="-13,4 13,4 9,15 -9,15"
+                class="sensor-metal-dark"
+            />
+
+            <rect
+                x="-5"
+                y="15"
+                width="10"
+                height="21"
+                rx="2"
+                class="sensor-thread"
+            />
+
+            <path
+                d="M-4 19 H4 M-4 24 H4 M-4 29 H4"
+                class="sensor-thread-lines"
+            />
+        `;
+    }
+
+    if (
+        signal === "vibration"
+    ) {
+        return `
+            <rect
+                x="-22"
+                y="-19"
+                width="44"
+                height="38"
+                rx="7"
+                class="sensor-metal-body"
+            />
+
+            <circle
+                cx="0"
+                cy="0"
+                r="11"
+                class="sensor-vibration-core"
+            />
+
+            <circle
+                cx="0"
+                cy="0"
+                r="3"
+                class="sensor-device-led"
+            />
+
+            <rect
+                x="-7"
+                y="19"
+                width="14"
+                height="10"
+                rx="2"
+                class="sensor-thread"
+            />
+
+            <path
+                d="M22 -7 C35 -7 37 -17 48 -17"
+                class="sensor-cable-tail"
+            />
+        `;
+    }
+
+    if (
+        signal === "current"
+    ) {
+        return `
+            <path
+                d="
+                    M-22 7
+                    A22 22 0 1 1 22 7
+                    L13 7
+                    A13 13 0 1 0 -13 7
+                    Z
+                "
+                class="sensor-current-clamp"
+            />
+
+            <rect
+                x="-17"
+                y="7"
+                width="34"
+                height="22"
+                rx="5"
+                class="sensor-metal-body"
+            />
+
+            <circle
+                cx="10"
+                cy="17"
+                r="3"
+                class="sensor-device-led"
+            />
+
+            <path
+                d="M17 20 C33 24 38 20 48 28"
+                class="sensor-cable-tail"
+            />
+        `;
+    }
+
+    if (
+        signal === "voltage"
+    ) {
+        return `
+            <rect
+                x="-21"
+                y="-26"
+                width="42"
+                height="52"
+                rx="5"
+                class="sensor-voltage-module"
+            />
+
+            <rect
+                x="-14"
+                y="-18"
+                width="28"
+                height="15"
+                rx="2"
+                class="sensor-voltage-display"
+            />
+
+            <circle
+                cx="-8"
+                cy="12"
+                r="3"
+                class="sensor-terminal"
+            />
+
+            <circle
+                cx="8"
+                cy="12"
+                r="3"
+                class="sensor-terminal"
+            />
+
+            <circle
+                cx="14"
+                cy="-18"
+                r="2.5"
+                class="sensor-device-led"
+            />
+        `;
+    }
+
+    if (
+        signal === "speed"
+    ) {
+        return `
+            <rect
+                x="-10"
+                y="-31"
+                width="20"
+                height="47"
+                rx="9"
+                class="sensor-metal-body"
+            />
+
+            <rect
+                x="-7"
+                y="16"
+                width="14"
+                height="19"
+                rx="3"
+                class="sensor-thread"
+            />
+
+            <circle
+                cx="0"
+                cy="-20"
+                r="4"
+                class="sensor-device-led"
+            />
+
+            <path
+                d="M0 -31 C4 -43 13 -47 22 -51"
+                class="sensor-cable-tail"
+            />
+        `;
+    }
+
+    return `
+        <rect
+            x="-17"
+            y="-23"
+            width="34"
+            height="46"
+            rx="7"
+            class="sensor-metal-body"
+        />
+
+        <circle
+            cx="0"
+            cy="0"
+            r="6"
+            class="sensor-device-led"
+        />
+    `;
+}
+
+
+function sensorThumbnailSvg(
+    sensor
+) {
+    const status =
+        sensorStatusClass(
+            sensor
+        );
+
+    return `
+    <svg
+        class="sensor-device-thumbnail ${status}"
+        viewBox="-58 -58 116 116"
+        aria-hidden="true"
+    >
+        <defs>
+            <linearGradient
+                id="thumbMetal-${sensor.id || "x"}"
+                x1="0"
+                y1="0"
+                x2="1"
+                y2="1"
+            >
+                <stop
+                    offset="0%"
+                    stop-color="#e7f3f8"
+                />
+                <stop
+                    offset="22%"
+                    stop-color="#7595a3"
+                />
+                <stop
+                    offset="48%"
+                    stop-color="#263b46"
+                />
+                <stop
+                    offset="72%"
+                    stop-color="#a9c0ca"
+                />
+                <stop
+                    offset="100%"
+                    stop-color="#3e5865"
+                />
+            </linearGradient>
+        </defs>
+
+        <g class="sensor-mini-hardware">
+            ${sensorHardwareCore(sensor.signal)}
+        </g>
+    </svg>
+    `;
+}
+
+
+function sensorComponentAnchor(
+    state,
+    componentId
+) {
+    const machineAnchors =
+        (
+            typeof REALISTIC_TWIN_HOTSPOTS
+            !== "undefined"
+        )
+            ? (
+                REALISTIC_TWIN_HOTSPOTS[
+                    state.asset_id
+                ] || {}
+            )
+            : {};
+
+    return (
+        machineAnchors[
+            componentId
+        ]
+        || [500, 360]
+    );
+}
+
+
+function sensorDisplayPosition(
+    state,
+    sensor,
+    sameComponentIndex
+) {
+    const [
+        baseX,
+        baseY,
+    ] =
+        sensorComponentAnchor(
+            state,
+            sensor.component
+        );
+
+    const [
+        offsetX,
+        offsetY,
+    ] =
+        SENSOR_COMPONENT_OFFSETS[
+            sameComponentIndex
+            % SENSOR_COMPONENT_OFFSETS.length
+        ];
+
+    return [
+        Math.max(
+            65,
+            Math.min(
+                935,
+                baseX + offsetX
+            )
+        ),
+        Math.max(
+            80,
+            Math.min(
+                625,
+                baseY + offsetY
+            )
+        ),
+    ];
+}
+
+
+function renderSensors(
+    state
+) {
     const sensors =
-        Object.entries(state.sensors);
+        Object.entries(
+            state.sensors
+        );
 
     const online =
         sensors.filter(
-            ([, sensor]) => sensor.online
+            ([, sensor]) =>
+                sensor.online
         ).length;
 
     sensorSummary.textContent =
@@ -2115,194 +2566,698 @@ function renderSensors(state) {
 
     sensorRows.innerHTML =
         sensors.map(
-            ([sensorId, sensor]) => {
+            (
+                [
+                    sensorId,
+                    sensor,
+                ]
+            ) => {
                 const value =
-                    sensor.value === null
-                        ? "No data"
-                        : `${sensor.value} ${sensor.unit}`;
+                    sensorValueText(
+                        sensor
+                    );
+
+                const status =
+                    sensorStatusClass(
+                        sensor
+                    );
+
+                const typeLabel =
+                    SENSOR_SIGNAL_LABELS[
+                        sensor.signal
+                    ]
+                    || "Industrial sensor";
 
                 return `
-                <div
-                    class="sensor-row"
+                <button
+                    type="button"
+                    class="
+                        sensor-row
+                        realistic-sensor-row
+                        ${status}
+                    "
                     data-sensor-row="${sensorId}"
                 >
-                    <div>
-                        <b>${sensor.name}</b>
-                        <small>${sensorId}</small>
+                    <div class="sensor-device-cell">
+                        ${sensorThumbnailSvg({
+                            ...sensor,
+                            id:
+                                sensorId
+                        })}
+
+                        <div class="sensor-identity">
+                            <b>
+                                ${sensor.name}
+                            </b>
+
+                            <small>
+                                ${sensorId}
+                            </small>
+
+                            <em>
+                                ${typeLabel}
+                            </em>
+                        </div>
                     </div>
 
-                    <span>
-                        ${pretty(sensor.component)}
+                    <span class="sensor-component-cell">
+                        ${pretty(
+                            sensor.component
+                        )}
                     </span>
 
-                    <span>
+                    <span class="sensor-connectivity-cell">
                         <i
                             class="
                                 sensor-dot
-                                ${sensor.online ? "online" : "offline"}
+                                ${
+                                    sensor.online
+                                        ? "online"
+                                        : "offline"
+                                }
                             "
                         ></i>
 
-                        ${sensor.online ? "Online" : "Offline"}
+                        ${
+                            sensor.online
+                                ? "Online"
+                                : "Offline"
+                        }
                     </span>
 
-                    <span>
+                    <span class="sensor-value-cell">
                         ${value}
                     </span>
 
-                    <span>
-                        ${sensor.latency_ms} ms
+                    <span class="sensor-latency-cell">
+                        <small>Latency</small>
+                        <b>
+                            ${sensor.latency_ms} ms
+                        </b>
                     </span>
 
-                    <span>
-                        ${sensor.signal_quality}%
+                    <span class="sensor-quality-cell">
+                        <small>Quality</small>
+
+                        <div class="sensor-quality-track">
+                            <i
+                                style="
+                                    width:
+                                    ${Math.max(
+                                        0,
+                                        Math.min(
+                                            100,
+                                            Number(
+                                                sensor.signal_quality
+                                                || 0
+                                            )
+                                        )
+                                    )}%;
+                                "
+                            ></i>
+                        </div>
+
+                        <b>
+                            ${sensor.signal_quality}%
+                        </b>
                     </span>
-                </div>
+                </button>
                 `;
             }
-        ).join("");
+        )
+        .join("");
 
     renderSensorNetwork(
+        state,
         sensors
+    );
+
+    $$(
+        "[data-sensor-row]"
+    )
+    .forEach(
+        (row) => {
+            row.addEventListener(
+                "click",
+                () => {
+                    focusSingleSensor(
+                        row.dataset.sensorRow
+                    );
+                }
+            );
+        }
     );
 }
 
 
-function renderSensorNetwork(sensors) {
-    const centerX = 350;
-    const centerY = 160;
-    const radiusX = 285;
-    const radiusY = 120;
+function renderSensorNetwork(
+    state,
+    sensors
+) {
+    const imageSource =
+        (
+            typeof REALISTIC_TWIN_ASSETS
+            !== "undefined"
+        )
+            ? REALISTIC_TWIN_ASSETS[
+                state.asset_id
+            ]
+            : "";
 
-    let svg = `
-    <svg viewBox="0 0 700 320">
-        <circle
-            cx="${centerX}"
-            cy="${centerY}"
-            r="42"
-            class="edge-gateway"
-        />
+    const componentCounters =
+        {};
 
-        <text
-            x="${centerX}"
-            y="${centerY - 5}"
-            text-anchor="middle"
-            class="gateway-label"
-        >
-            EDGE
-        </text>
+    const gatewayX =
+        500;
 
-        <text
-            x="${centerX}"
-            y="${centerY + 13}"
-            text-anchor="middle"
-            class="gateway-label-small"
-        >
-            ${selectedAsset}
-        </text>
-    `;
+    const gatewayY =
+        675;
+
+    let cableMarkup =
+        "";
+
+    let sensorMarkup =
+        "";
 
     sensors.forEach(
-        ([sensorId, sensor], index) => {
-            const angle =
-                (
-                    Math.PI
-                    * 2
-                    * index
-                    / sensors.length
-                )
-                - Math.PI / 2;
+        (
+            [
+                sensorId,
+                sensor,
+            ],
+            index
+        ) => {
+            const componentId =
+                sensor.component
+                || "unknown";
 
-            const x =
-                centerX
-                + Math.cos(angle)
-                * radiusX;
+            const componentIndex =
+                componentCounters[
+                    componentId
+                ] || 0;
 
-            const y =
-                centerY
-                + Math.sin(angle)
-                * radiusY;
+            componentCounters[
+                componentId
+            ] =
+                componentIndex + 1;
+
+            const [
+                x,
+                y,
+            ] =
+                sensorDisplayPosition(
+                    state,
+                    sensor,
+                    componentIndex
+                );
+
+            const status =
+                sensorStatusClass(
+                    sensor
+                );
 
             const colour =
-                sensor.online
-                    ? COLORS.normal
-                    : COLORS.critical;
+                !sensor.online
+                    ? COLORS.critical
+                    : (
+                        status === "warning"
+                            ? COLORS.warning
+                            : COLORS.normal
+                    );
 
-            svg += `
-            <line
-                x1="${x}"
-                y1="${y}"
-                x2="${centerX}"
-                y2="${centerY}"
-                stroke="${colour}"
-                stroke-width="2"
-                stroke-dasharray="${sensor.online ? "5 5" : "12 8"}"
-            />
+            const value =
+                sensorValueText(
+                    sensor
+                );
+
+            const cableControlY =
+                Math.max(
+                    y + 55,
+                    500
+                );
+
+            const path =
+                (
+                    `M ${x} ${y + 25} `
+                    + `C ${x} ${cableControlY}, `
+                    + `${gatewayX} ${cableControlY}, `
+                    + `${gatewayX} ${gatewayY}`
+                );
+
+            cableMarkup += `
+                <path
+                    d="${path}"
+                    class="
+                        physical-sensor-cable
+                        ${status}
+                    "
+                />
+
+                ${
+                    sensor.online
+                        ? `
+                        <circle
+                            r="5"
+                            class="sensor-data-packet"
+                            style="
+                                --packet-colour:
+                                ${colour};
+                            "
+                        >
+                            <animateMotion
+                                dur="${(
+                                    1.45
+                                    + index * .07
+                                ).toFixed(2)}s"
+                                repeatCount="indefinite"
+                                path="${path}"
+                            />
+                        </circle>
+                        `
+                        : ""
+                }
             `;
 
-            if (sensor.online) {
-                svg += `
-                <circle
-                    r="5"
-                    fill="#36cffa"
+            sensorMarkup += `
+                <g
+                    data-sensor-node="${sensorId}"
+                    class="
+                        physical-sensor-device
+                        ${status}
+                    "
+                    transform="
+                        translate(
+                            ${x}
+                            ${y}
+                        )
+                    "
+                    style="
+                        --sensor-colour:
+                        ${colour};
+                    "
                 >
-                    <animateMotion
-                        dur="${1.5 + index * 0.08}s"
-                        repeatCount="indefinite"
-                        path="
-                            M ${x} ${y}
-                            L ${centerX} ${centerY}
-                        "
+                    <title>
+                        ${sensor.name}
+                        · ${value}
+                        · ${
+                            sensor.online
+                                ? "Online"
+                                : "Offline"
+                        }
+                    </title>
+
+                    <circle
+                        r="43"
+                        class="sensor-installation-halo"
                     />
-                </circle>
-                `;
-            }
 
-            svg += `
-            <circle
-                cx="${x}"
-                cy="${y}"
-                r="26"
-                fill="#061827"
-                stroke="${colour}"
-                stroke-width="3"
-            />
+                    <g class="sensor-hardware-body">
+                        ${sensorHardwareCore(
+                            sensor.signal
+                        )}
+                    </g>
 
-            <text
-                x="${x}"
-                y="${y - 3}"
-                text-anchor="middle"
-                class="sensor-node-label"
-            >
-                ${sensor.signal.toUpperCase()}
-            </text>
+                    <circle
+                        cx="30"
+                        cy="-30"
+                        r="6"
+                        class="sensor-installation-led"
+                    />
 
-            <text
-                x="${x}"
-                y="${y + 11}"
-                text-anchor="middle"
-                class="sensor-node-small"
-            >
-                ${sensor.online ? "ONLINE" : "OFFLINE"}
-            </text>
+                    <g
+                        class="sensor-installation-label"
+                        transform="
+                            translate(
+                                0
+                                54
+                            )
+                        "
+                    >
+                        <rect
+                            x="-62"
+                            y="-16"
+                            width="124"
+                            height="34"
+                            rx="7"
+                        />
+
+                        <text
+                            x="0"
+                            y="-3"
+                            text-anchor="middle"
+                            class="sensor-installation-name"
+                        >
+                            ${
+                                SENSOR_SIGNAL_SHORT[
+                                    sensor.signal
+                                ]
+                                || sensor.signal.toUpperCase()
+                            }
+                        </text>
+
+                        <text
+                            x="0"
+                            y="11"
+                            text-anchor="middle"
+                            class="sensor-installation-value"
+                        >
+                            ${value}
+                        </text>
+                    </g>
+                </g>
             `;
         }
     );
 
-    svg += `</svg>`;
+    sensorNetwork.innerHTML = `
+        <div class="real-sensor-installation-view">
+            <div class="sensor-installation-heading">
+                <span>
+                    PHYSICAL SENSOR INSTALLATION
+                </span>
 
-    sensorNetwork.innerHTML =
-        svg;
+                <b>
+                    ${state.asset_id}
+                </b>
+            </div>
+
+            ${
+                imageSource
+                    ? `
+                    <img
+                        class="sensor-machine-reference"
+                        src="${imageSource}"
+                        alt="
+                            ${state.equipment.name}
+                            sensor installation view
+                        "
+                        draggable="false"
+                    >
+                    `
+                    : ""
+            }
+
+            <div class="sensor-installation-grid"></div>
+
+            <svg
+                class="sensor-installation-overlay"
+                viewBox="0 0 1000 750"
+                preserveAspectRatio="xMidYMid meet"
+            >
+                <defs>
+                    <linearGradient
+                        id="sensorMetal"
+                        x1="0"
+                        y1="0"
+                        x2="1"
+                        y2="1"
+                    >
+                        <stop
+                            offset="0%"
+                            stop-color="#eef8fb"
+                        />
+
+                        <stop
+                            offset="18%"
+                            stop-color="#a8bec8"
+                        />
+
+                        <stop
+                            offset="45%"
+                            stop-color="#263c49"
+                        />
+
+                        <stop
+                            offset="70%"
+                            stop-color="#819ca8"
+                        />
+
+                        <stop
+                            offset="100%"
+                            stop-color="#1d303b"
+                        />
+                    </linearGradient>
+
+                    <linearGradient
+                        id="sensorDarkMetal"
+                        x1="0"
+                        y1="0"
+                        x2="0"
+                        y2="1"
+                    >
+                        <stop
+                            offset="0%"
+                            stop-color="#59717e"
+                        />
+                        <stop
+                            offset="100%"
+                            stop-color="#192a34"
+                        />
+                    </linearGradient>
+
+                    <filter
+                        id="sensorDeviceShadow"
+                        x="-120%"
+                        y="-120%"
+                        width="340%"
+                        height="340%"
+                    >
+                        <feDropShadow
+                            dx="0"
+                            dy="7"
+                            stdDeviation="6"
+                            flood-color="#000000"
+                            flood-opacity=".55"
+                        />
+                    </filter>
+
+                    <filter
+                        id="sensorSignalGlow"
+                        x="-130%"
+                        y="-130%"
+                        width="360%"
+                        height="360%"
+                    >
+                        <feGaussianBlur
+                            stdDeviation="5"
+                            result="blur"
+                        />
+
+                        <feMerge>
+                            <feMergeNode
+                                in="blur"
+                            />
+
+                            <feMergeNode
+                                in="SourceGraphic"
+                            />
+                        </feMerge>
+                    </filter>
+                </defs>
+
+                <g class="physical-sensor-cables">
+                    ${cableMarkup}
+                </g>
+
+                <g
+                    class="edge-gateway-real"
+                    transform="
+                        translate(
+                            ${gatewayX}
+                            ${gatewayY}
+                        )
+                    "
+                >
+                    <rect
+                        x="-82"
+                        y="-38"
+                        width="164"
+                        height="76"
+                        rx="12"
+                        class="edge-gateway-case"
+                    />
+
+                    <rect
+                        x="-63"
+                        y="-22"
+                        width="126"
+                        height="38"
+                        rx="5"
+                        class="edge-gateway-screen"
+                    />
+
+                    <text
+                        x="0"
+                        y="-3"
+                        text-anchor="middle"
+                        class="edge-gateway-real-title"
+                    >
+                        EDGE GATEWAY
+                    </text>
+
+                    <text
+                        x="0"
+                        y="11"
+                        text-anchor="middle"
+                        class="edge-gateway-real-asset"
+                    >
+                        ${state.asset_id}
+                    </text>
+
+                    <circle
+                        cx="56"
+                        cy="-27"
+                        r="5"
+                        class="edge-gateway-real-led"
+                    />
+
+                    <path
+                        d="
+                            M-45 -38
+                            C-55 -57 -55 -70 -55 -84
+                        "
+                        class="edge-antenna"
+                    />
+
+                    <path
+                        d="
+                            M45 -38
+                            C55 -57 55 -70 55 -84
+                        "
+                        class="edge-antenna"
+                    />
+
+                    <path
+                        d="
+                            M-16 -48
+                            Q0 -64 16 -48
+                            M-26 -56
+                            Q0 -82 26 -56
+                        "
+                        class="edge-wireless-wave"
+                    />
+                </g>
+
+                <g class="physical-sensor-devices">
+                    ${sensorMarkup}
+                </g>
+            </svg>
+
+            <div class="sensor-installation-footer">
+                <span>
+                    <i class="sensor-live-dot"></i>
+                    ${onlineSensorCount(sensors)}
+                    live channels
+                </span>
+
+                <span>
+                    Sensor → Edge telemetry
+                </span>
+
+                <span>
+                    Real-time simulated data
+                </span>
+            </div>
+        </div>
+    `;
+
+    $$(
+        "[data-sensor-node]"
+    )
+    .forEach(
+        (node) => {
+            node.addEventListener(
+                "click",
+                () => {
+                    focusSingleSensor(
+                        node.dataset.sensorNode
+                    );
+                }
+            );
+        }
+    );
 }
 
 
-function highlightSensors(sensorIds) {
-    $$("[data-sensor-row]").forEach(
+function onlineSensorCount(
+    sensors
+) {
+    return sensors.filter(
+        ([, sensor]) =>
+            sensor.online
+    ).length;
+}
+
+
+function focusSingleSensor(
+    sensorId
+) {
+    $$(
+        "[data-sensor-row]"
+    )
+    .forEach(
+        (row) => {
+            row.classList.toggle(
+                "sensor-focused",
+                row.dataset.sensorRow
+                === sensorId
+            );
+        }
+    );
+
+    $$(
+        "[data-sensor-node]"
+    )
+    .forEach(
+        (node) => {
+            node.classList.toggle(
+                "sensor-focused-node",
+                node.dataset.sensorNode
+                === sensorId
+            );
+        }
+    );
+
+    const row =
+        document.querySelector(
+            `[data-sensor-row="${sensorId}"]`
+        );
+
+    if (row) {
+        row.scrollIntoView({
+            behavior: "smooth",
+            block: "nearest",
+        });
+    }
+}
+
+
+function highlightSensors(
+    sensorIds
+) {
+    $$(
+        "[data-sensor-row]"
+    )
+    .forEach(
         (row) => {
             row.classList.toggle(
                 "sensor-focused",
                 sensorIds.includes(
                     row.dataset.sensorRow
+                )
+            );
+        }
+    );
+
+    $$(
+        "[data-sensor-node]"
+    )
+    .forEach(
+        (node) => {
+            node.classList.toggle(
+                "sensor-focused-node",
+                sensorIds.includes(
+                    node.dataset.sensorNode
                 )
             );
         }
